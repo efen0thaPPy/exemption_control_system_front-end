@@ -13,6 +13,10 @@ interface StudentFlowContextType {
   setCurrentStep: (step: 1 | 2 | 3) => void;
   transferType: TransferType;
   setTransferType: (t: TransferType) => void;
+  isGraduated: boolean | null;
+  setIsGraduated: (v: boolean | null) => void;
+  isAssociated: boolean | null;
+  setIsAssociated: (v: boolean | null) => void;
   transcriptFile: File | null;
   setTranscriptFile: (f: File | null) => void;
   transcriptData: TranscriptDto | null;
@@ -28,11 +32,22 @@ interface StudentFlowContextType {
   submissionSuccessData: ApplicationUserResponseDto | null;
   setSubmissionSuccessData: (d: ApplicationUserResponseDto | null) => void;
   handleAnalyzeTranscript: () => Promise<void>;
-  handleSubmitApplication: (academicYear: string) => Promise<void>;
+  handleSubmitApplication: () => Promise<void>;
   handleReset: () => void;
 }
 
 const StudentFlowContext = createContext<StudentFlowContextType | undefined>(undefined);
+
+const readStoredNullableBool = (key: string): boolean | null => {
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch {
+    // ignore
+  }
+  return null;
+};
 
 export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3>(() => {
@@ -45,15 +60,36 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     return 1;
   });
 
-  const [transferType, setTransferType] = useState<TransferType>(() => {
+  const [transferType, setTransferTypeState] = useState<TransferType>(() => {
     try {
       const saved = sessionStorage.getItem('student_flow_transfer_type');
-      if (saved === 'LATERAL_TRANSFER' || saved === 'VERTICAL_TRANSFER') return saved;
+      if (
+        saved === 'LATERAL_TRANSFER' ||
+        saved === 'VERTICAL_TRANSFER' ||
+        saved === 'PREVIOUS_EDUCATION'
+      ) {
+        return saved;
+      }
     } catch {
       // ignore
     }
     return 'LATERAL_TRANSFER';
   });
+
+  const [isGraduated, setIsGraduated] = useState<boolean | null>(() =>
+    readStoredNullableBool('student_flow_is_graduated')
+  );
+  const [isAssociated, setIsAssociated] = useState<boolean | null>(() =>
+    readStoredNullableBool('student_flow_is_associated')
+  );
+
+  const setTransferType = (t: TransferType) => {
+    setTransferTypeState(t);
+    if (t !== 'PREVIOUS_EDUCATION') {
+      setIsGraduated(null);
+      setIsAssociated(null);
+    }
+  };
 
   // In-memory File object, preserved across all SPA route transitions
   const [transcriptFile, setTranscriptFile] = useState<File | null>(null);
@@ -107,6 +143,30 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   useEffect(() => {
     try {
+      if (isGraduated === null) {
+        sessionStorage.removeItem('student_flow_is_graduated');
+      } else {
+        sessionStorage.setItem('student_flow_is_graduated', String(isGraduated));
+      }
+    } catch {
+      // ignore
+    }
+  }, [isGraduated]);
+
+  useEffect(() => {
+    try {
+      if (isAssociated === null) {
+        sessionStorage.removeItem('student_flow_is_associated');
+      } else {
+        sessionStorage.setItem('student_flow_is_associated', String(isAssociated));
+      }
+    } catch {
+      // ignore
+    }
+  }, [isAssociated]);
+
+  useEffect(() => {
+    try {
       if (transcriptData) {
         sessionStorage.setItem('student_flow_transcript_data', JSON.stringify(transcriptData));
       } else {
@@ -146,8 +206,13 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const handleSubmitApplication = async (academicYear: string) => {
+  const handleSubmitApplication = async () => {
     if (!transcriptData || !transcriptFile) return;
+
+    if (transferType === 'PREVIOUS_EDUCATION' && (isGraduated === null || isAssociated === null)) {
+      setSubmitError('Önceki Öğrenim başvurusu için mezuniyet ve ön lisans durumu alanları zorunludur.');
+      return;
+    }
 
     const coursesArray = Array.from(selectedCoursesMap.values());
     if (coursesArray.length === 0) {
@@ -155,15 +220,34 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return;
     }
 
+    const sanitizedCourses: SelectedCourseRequestDto[] = coursesArray.map((course) => {
+      const dto: SelectedCourseRequestDto = {
+        courseCode: course.courseCode,
+        courseName: course.courseName,
+        semester: course.semester,
+        ects: course.ects,
+        grade: course.grade,
+        targetCourseCode: course.targetCourseCode,
+      };
+      if (course.courseLanguage) {
+        dto.courseLanguage = course.courseLanguage;
+      }
+      if (course.courseType) {
+        dto.courseType = course.courseType;
+      }
+      return dto;
+    });
+
     const payload: ApplicationRequestDto = {
       transcriptRequestDto: {
         firstName: transcriptData.firstName,
         lastName: transcriptData.lastName,
         university: transcriptData.university,
       },
-      courses: coursesArray,
+      courses: sanitizedCourses,
       transferType,
-      academicYear,
+      isGraduated: transferType === 'PREVIOUS_EDUCATION' ? isGraduated : null,
+      isAssociated: transferType === 'PREVIOUS_EDUCATION' ? isAssociated : null,
     };
 
     setIsSubmitting(true);
@@ -192,6 +276,8 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const handleReset = () => {
     setCurrentStep(1);
+    setIsGraduated(null);
+    setIsAssociated(null);
     setTranscriptFile(null);
     setTranscriptData(null);
     setSelectedCoursesMap(new Map());
@@ -200,6 +286,8 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setSubmitError(null);
     try {
       sessionStorage.removeItem('student_flow_step');
+      sessionStorage.removeItem('student_flow_is_graduated');
+      sessionStorage.removeItem('student_flow_is_associated');
       sessionStorage.removeItem('student_flow_transcript_data');
       sessionStorage.removeItem('student_flow_selected_courses');
     } catch {
@@ -214,6 +302,10 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setCurrentStep,
         transferType,
         setTransferType,
+        isGraduated,
+        setIsGraduated,
+        isAssociated,
+        setIsAssociated,
         transcriptFile,
         setTranscriptFile,
         transcriptData,

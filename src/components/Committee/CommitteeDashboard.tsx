@@ -36,6 +36,11 @@ import type {
   SelectedCourseRequestDto, 
   SelectedCourseResponse 
 } from '../../types';
+import {
+  getAssignedGradeLabel,
+  getCourseTypeLabel,
+  getTransferTypeLabel,
+} from '../../types';
 
 export const CommitteeDashboard: React.FC = () => {
   const queryClient = useQueryClient();
@@ -64,7 +69,7 @@ export const CommitteeDashboard: React.FC = () => {
   const [newCourseName, setNewCourseName] = useState('');
   const [newCourseEcts, setNewCourseEcts] = useState<number | ''>(5);
   const [newCourseGrade, setNewCourseGrade] = useState<Grade>('AA');
-  const [newCourseType, setNewCourseType] = useState<CourseType>('MANDATORY');
+  const [newCourseType, setNewCourseType] = useState<CourseType | ''>('');
   const [newCourseLanguage, setNewCourseLanguage] = useState<'TURKISH' | 'ENGLISH'>('TURKISH');
   const [newCourseSemester, setNewCourseSemester] = useState('1');
   const [newTargetCourseCode, setNewTargetCourseCode] = useState('');
@@ -102,11 +107,26 @@ export const CommitteeDashboard: React.FC = () => {
     enabled: !!activeTrackingCode,
   });
 
+  // Fetch available academic years
+  const { data: academicYears = [] } = useQuery({
+    queryKey: ['erciyes-academic-years'],
+    queryFn: () => exemptionApi.getAcademicYears(),
+  });
+
   // Query Erciyes courses for target matching dropdown
   const { data: erciyesCourses = [] } = useQuery({
-    queryKey: ['erciyes-courses', activeApp?.transferType],
-    queryFn: () => exemptionApi.getErciyesCourses(activeApp!.transferType),
-    enabled: !!activeApp?.transferType,
+    queryKey: ['erciyes-courses-year', activeApp?.academicYear ?? null],
+    queryFn: ({ queryKey }) => {
+      const [, year] = queryKey as [string, string | null];
+      if (year) {
+        return exemptionApi.getCoursesByAcademicYear(year);
+      }
+      return exemptionApi.getErciyesCourses({
+        transferType: activeApp!.transferType,
+      });
+    },
+    enabled: !!activeApp,
+    staleTime: 0,
   });
 
   // 3. Exemption Evaluation Mutation (Similarity analysis of syllabus)
@@ -151,31 +171,79 @@ export const CommitteeDashboard: React.FC = () => {
     },
   });
 
-  // 5. Update Course Status or Target Course
-  const updateCourseMutation = useMutation({
+  // 5a. Update Target Course (PATCH /target-course-code)
+  const updateTargetCourseMutation = useMutation({
     mutationFn: ({
       trackingCode,
       courseId,
-      newCourseCode,
+      newTargetCourseCode,
+    }: {
+      trackingCode: string;
+      courseId: number;
+      newTargetCourseCode: string;
+    }) => exemptionApi.updateCourseTargetCode(trackingCode, courseId, newTargetCourseCode),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['application-detail', activeTrackingCode] });
+      queryClient.invalidateQueries({ queryKey: ['applications'] });
+      setEditingTargetCode(null);
+      if (res.warnings && res.warnings.length > 0) {
+        showFeedback(`Hedef ders kaydedildi. Uyarı: ${res.warnings.join(' | ')}`);
+      } else {
+        showFeedback('Hedef ders başarıyla güncellendi.');
+      }
+    },
+    onError: (err: Error) => {
+      showFeedback(err.message || 'Hedef ders güncellenemedi.', 'error');
+    },
+  });
+
+  // 5b. Update Exemption Status (PATCH /exemption-status)
+  const updateExemptionStatusMutation = useMutation({
+    mutationFn: ({
+      trackingCode,
+      courseId,
       exemptionStatus,
     }: {
       trackingCode: string;
       courseId: number;
-      newCourseCode?: string;
-      exemptionStatus?: ExemptionStatus;
-    }) =>
-      exemptionApi.updateCourseStatus(trackingCode, courseId, {
-        newCourseCode,
-        exemptionStatus,
-      }),
+      exemptionStatus: ExemptionStatus;
+    }) => exemptionApi.updateCourseExemptionStatus(trackingCode, courseId, exemptionStatus),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['application-detail', activeTrackingCode] });
       queryClient.invalidateQueries({ queryKey: ['applications'] });
-      setEditingTargetCode(null);
       showFeedback('Ders durumu başarıyla güncellendi.');
     },
     onError: (err: Error) => {
-      showFeedback(err.message || 'Ders güncellenemedi.', 'error');
+      showFeedback(err.message || 'Ders durumu güncellenemedi.', 'error');
+    },
+  });
+
+  // 5c. Update Academic Year (PUT /academic-year)
+  const updateAcademicYearMutation = useMutation({
+    mutationFn: ({ trackingCode, academicYear }: { trackingCode: string; academicYear: string }) =>
+      exemptionApi.updateAcademicYear(trackingCode, academicYear),
+    onSuccess: async (updatedApp, vars) => {
+      const targetYear = updatedApp.academicYear || vars.academicYear;
+      try {
+        await queryClient.fetchQuery({
+          queryKey: ['erciyes-courses-year', targetYear],
+          queryFn: () => exemptionApi.getCoursesByAcademicYear(targetYear),
+          staleTime: 0,
+        });
+      } catch {
+        queryClient.invalidateQueries({ queryKey: ['erciyes-courses-year', targetYear] });
+      }
+      queryClient.setQueryData(['application-detail', updatedApp.trackingCode], updatedApp);
+      const coursesWithIds = (updatedApp.selectedCourses || []).filter(
+        (c): c is typeof c & { id: number } => typeof c.id === 'number'
+      );
+      await Promise.allSettled(
+        coursesWithIds.map((c) => exemptionApi.getExemptionReports(updatedApp.trackingCode, c.id))
+      );
+      showFeedback(`Müfredat yılı ${targetYear} olarak güncellendi.`);
+    },
+    onError: (err: Error) => {
+      showFeedback(err.message || 'Müfredat yılı güncellenemedi.', 'error');
     },
   });
 
@@ -222,7 +290,7 @@ export const CommitteeDashboard: React.FC = () => {
     setNewCourseName('');
     setNewCourseEcts(5);
     setNewCourseGrade('AA');
-    setNewCourseType('MANDATORY');
+    setNewCourseType('');
     setNewCourseLanguage('TURKISH');
     setNewCourseSemester('1');
     setNewTargetCourseCode('');
@@ -259,11 +327,10 @@ export const CommitteeDashboard: React.FC = () => {
       courseName: newCourseName.trim(),
       semester: newCourseSemester.trim() || '1',
       courseLanguage: newCourseLanguage,
-      courseType: newCourseType,
       ects: Number(newCourseEcts) || 5,
       grade: newCourseGrade,
       targetCourseCode: newTargetCourseCode.trim().toUpperCase(),
-      exemptionStatus: 'PENDING',
+      ...(newCourseType ? { courseType: newCourseType } : {}),
     };
 
     setAddCourseFormError(null);
@@ -305,14 +372,9 @@ export const CommitteeDashboard: React.FC = () => {
           <div className="w-14 h-14 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/30 flex-shrink-0">
             <ShieldCheck className="w-8 h-8" />
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
-              Komisyon Yönetim Paneli
-            </h1>
-            <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 mt-0.5">
-              Öğrenci intibak başvurularını inceleyin, ders ekleyip çıkarın ve müfredat benzerlik analizlerini gerçekleştirin.
-            </p>
-          </div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">
+            Komisyon Yönetim Paneli
+          </h1>
         </div>
 
         <div className="flex items-center gap-3 self-start md:self-auto">
@@ -448,7 +510,7 @@ export const CommitteeDashboard: React.FC = () => {
                       {app.university}
                     </p>
                     <div className="flex items-center gap-2 text-sm sm:text-base font-semibold text-slate-500 dark:text-slate-400 mt-2">
-                      <span>{app.transferType === 'LATERAL_TRANSFER' ? 'Yatay Geçiş' : 'Dikey Geçiş'}</span>
+                      <span>{getTransferTypeLabel(app.transferType)}</span>
                     </div>
                   </div>
                 );
@@ -498,48 +560,20 @@ export const CommitteeDashboard: React.FC = () => {
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
                   <p className="text-sm sm:text-base font-bold text-slate-400 uppercase tracking-wider">Toplam Başvuru</p>
                   <p className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">{applications.length}</p>
-                  <p className="text-sm sm:text-base text-slate-500">Sistemde kayıtlı intibak başvurusu</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-                  <p className="text-sm sm:text-base font-bold text-amber-500 uppercase tracking-wider">İncelenmeyi Bekleyen</p>
+                  <p className="text-sm sm:text-base font-bold text-amber-500 uppercase tracking-wider">Bekleyen</p>
                   <p className="text-3xl sm:text-4xl font-black text-amber-600 dark:text-amber-400">
                     {applications.filter((a) => a.applicationStatus === 'PENDING').length}
                   </p>
-                  <p className="text-sm sm:text-base text-slate-500">Karar verilmesi gereken başvurular</p>
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm space-y-2">
-                  <p className="text-sm sm:text-base font-bold text-emerald-500 uppercase tracking-wider">Sonuçlanan Başvurular</p>
+                  <p className="text-sm sm:text-base font-bold text-emerald-500 uppercase tracking-wider">Sonuçlanan</p>
                   <p className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">
                     {applications.filter((a) => a.applicationStatus === 'CONCLUDED').length}
                   </p>
-                  <p className="text-sm sm:text-base text-slate-500">Kesinleşmiş ve onaylanmış intibaklar</p>
-                </div>
-              </div>
-
-              {/* Workflow Guidance Card */}
-              <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
-                <h4 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
-                  Komisyon İnceleme Adımları
-                </h4>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm sm:text-base text-slate-600 dark:text-slate-300">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
-                    <p className="font-extrabold text-slate-900 dark:text-white">1. Transkript & Belgeleri İnceleyin</p>
-                    <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400">Öğrencinin transkript PDF belgesini ve onaylı ders müfredatlarını doğrudan ekranda açın.</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
-                    <p className="font-extrabold text-slate-900 dark:text-white">2. Ders Eşleştirmelerini Yönetin</p>
-                    <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400">Gerektiğinde yeni ders ekleyin veya transkript dışı dersleri tablodan kaldırın.</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
-                    <p className="font-extrabold text-slate-900 dark:text-white">3. İçerik ve Benzerlik Raporu Alın</p>
-                    <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400">Erciyes dersiyle ders içeriği benzerlik yüzdesini ve eksik konu kazanımlarını analiz edin.</p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-1">
-                    <p className="font-extrabold text-slate-900 dark:text-white">4. Nihai Kararı Sisteme Kaydedin</p>
-                    <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400">Her ders için Kabul / Ret seçerek 'Başvuru Kararını Kaydet' ile intibakı sonuçlandırın.</p>
-                  </div>
                 </div>
               </div>
             </div>
@@ -562,10 +596,29 @@ export const CommitteeDashboard: React.FC = () => {
                       >
                         {activeApp.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'İnceleme Bekliyor'}
                       </span>
-                      {activeApp.academicYear && (
-                        <span className="text-sm sm:text-base bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3 py-1 rounded-xl font-mono font-semibold">
-                          {activeApp.academicYear}
+                      {activeApp.assignedGrade && (
+                        <span className="text-sm sm:text-base bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 px-3 py-1 rounded-xl font-bold border border-indigo-200 dark:border-indigo-800">
+                          {getAssignedGradeLabel(activeApp.assignedGrade)}
                         </span>
+                      )}
+                      {activeApp.academicYear && (
+                        <select
+                          value={activeApp.academicYear}
+                          disabled={activeApp.applicationStatus === 'CONCLUDED' || updateAcademicYearMutation.isPending}
+                          onChange={(e) => {
+                            if (e.target.value && e.target.value !== activeApp.academicYear) {
+                              updateAcademicYearMutation.mutate({
+                                trackingCode: activeApp.trackingCode,
+                                academicYear: e.target.value,
+                              });
+                            }
+                          }}
+                          className="text-sm sm:text-base bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3 py-1 rounded-xl font-mono font-semibold border border-slate-200 dark:border-slate-700 disabled:opacity-50"
+                        >
+                          {Array.from(new Set([activeApp.academicYear, ...academicYears])).map((yr) => (
+                            <option key={yr} value={yr}>{yr}</option>
+                          ))}
+                        </select>
                       )}
                     </div>
 
@@ -580,7 +633,7 @@ export const CommitteeDashboard: React.FC = () => {
                       <span>•</span>
                       <span className="flex items-center gap-1.5">
                         <GraduationCap className="w-4 h-4 text-slate-400" />
-                        {activeApp.transferType === 'LATERAL_TRANSFER' ? 'Yatay Geçiş' : 'Dikey Geçiş'}
+                        {getTransferTypeLabel(activeApp.transferType)}
                       </span>
                     </div>
                   </div>
@@ -596,7 +649,11 @@ export const CommitteeDashboard: React.FC = () => {
                           status: nextStatus,
                         });
                       }}
-                      disabled={updateAppStatusMutation.isPending}
+                      disabled={
+                        updateAppStatusMutation.isPending ||
+                        (activeApp.applicationStatus !== 'CONCLUDED' &&
+                          activeApp.selectedCourses.some((c) => c.exemptionStatus === 'PENDING'))
+                      }
                       className={`inline-flex items-center gap-2 text-sm sm:text-base font-bold px-5 py-2.5 rounded-2xl border transition-all shadow-sm ${
                         activeApp.applicationStatus === 'CONCLUDED'
                           ? 'bg-amber-50 hover:bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-200 border-amber-200 dark:border-amber-800'
@@ -624,19 +681,15 @@ export const CommitteeDashboard: React.FC = () => {
                 {/* Courses Header & "+ Yeni Ders Ekle" Button */}
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-4 flex-wrap">
-                    <div>
-                      <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl">
-                        Değerlendirilen Dersler ({activeApp.selectedCourses.length})
-                      </h3>
-                      <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400">
-                        Öğrencinin intibak talep ettiği dersler, Erciyes eşleşmeleri ve onaylı müfredat içerikleri
-                      </p>
-                    </div>
+                    <h3 className="font-extrabold text-slate-900 dark:text-white text-lg sm:text-xl">
+                      Değerlendirilen Dersler ({activeApp.selectedCourses.length})
+                    </h3>
 
                     {/* Integrated Add Course Button */}
                     <button
                       onClick={handleOpenAddCourseModal}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-2xl text-sm sm:text-base transition-all shadow-md shadow-indigo-600/25 flex items-center gap-2"
+                      disabled={activeApp.applicationStatus === 'CONCLUDED'}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 py-2.5 rounded-2xl text-sm sm:text-base transition-all shadow-md shadow-indigo-600/25 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <Plus className="w-5 h-5" />
                       <span>Yeni Ders Ekle</span>
@@ -678,7 +731,9 @@ export const CommitteeDashboard: React.FC = () => {
                                       <span>•</span>
                                     </>
                                   )}
-                                  <span>Tür: <strong className="text-slate-900 dark:text-white font-semibold">{c.courseType}</strong></span>
+                                  {c.courseType && (
+                                    <span>Tür: <strong className="text-slate-900 dark:text-white font-semibold">{getCourseTypeLabel(c.courseType)}</strong></span>
+                                  )}
                                   {c.courseLanguage && (
                                     <>
                                       <span>•</span>
@@ -754,7 +809,7 @@ export const CommitteeDashboard: React.FC = () => {
                                       });
                                     }
                                   }}
-                                  disabled={deleteCourseMutation.isPending}
+                                  disabled={deleteCourseMutation.isPending || activeApp.applicationStatus === 'CONCLUDED'}
                                   className="text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 p-2 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors border border-transparent hover:border-rose-200 dark:hover:border-rose-900"
                                   title="Dersi Başvurudan Kaldır"
                                 >
@@ -779,10 +834,10 @@ export const CommitteeDashboard: React.FC = () => {
                                     <button
                                       onClick={() => {
                                         if (targetCodeInput.trim()) {
-                                          updateCourseMutation.mutate({
+                                          updateTargetCourseMutation.mutate({
                                             trackingCode: activeApp.trackingCode,
                                             courseId,
-                                            newCourseCode: targetCodeInput.trim().toUpperCase(),
+                                            newTargetCourseCode: targetCodeInput.trim().toUpperCase(),
                                           });
                                         }
                                       }}
@@ -805,11 +860,12 @@ export const CommitteeDashboard: React.FC = () => {
                                       {c.targetCourseCode || 'Eşleştirilmemiş'}
                                     </span>
                                     <button
+                                      disabled={activeApp.applicationStatus === 'CONCLUDED'}
                                       onClick={() => {
                                         setEditingTargetCode(c.courseCode);
                                         setTargetCodeInput(c.targetCourseCode || '');
                                       }}
-                                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed"
                                       title="Hedef Dersi Değiştir"
                                     >
                                       <Edit2 className="w-4 h-4" />
@@ -822,14 +878,19 @@ export const CommitteeDashboard: React.FC = () => {
                               <div className="flex items-center gap-2">
                                 <button
                                   onClick={() =>
-                                    updateCourseMutation.mutate({
+                                    updateExemptionStatusMutation.mutate({
                                       trackingCode: activeApp.trackingCode,
                                       courseId,
                                       exemptionStatus: 'PASSED',
                                     })
                                   }
-                                  disabled={updateCourseMutation.isPending || c.exemptionStatus === 'PASSED'}
-                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 ${
+                                  disabled={
+                                    activeApp.applicationStatus === 'CONCLUDED' ||
+                                    !c.targetCourseCode ||
+                                    updateExemptionStatusMutation.isPending ||
+                                    c.exemptionStatus === 'PASSED'
+                                  }
+                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                                     c.exemptionStatus === 'PASSED'
                                       ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-500/30'
                                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950/60 dark:hover:text-emerald-300'
@@ -842,14 +903,18 @@ export const CommitteeDashboard: React.FC = () => {
 
                                 <button
                                   onClick={() =>
-                                    updateCourseMutation.mutate({
+                                    updateExemptionStatusMutation.mutate({
                                       trackingCode: activeApp.trackingCode,
                                       courseId,
                                       exemptionStatus: 'FAILED',
                                     })
                                   }
-                                  disabled={updateCourseMutation.isPending || c.exemptionStatus === 'FAILED'}
-                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 ${
+                                  disabled={
+                                    activeApp.applicationStatus === 'CONCLUDED' ||
+                                    updateExemptionStatusMutation.isPending ||
+                                    c.exemptionStatus === 'FAILED'
+                                  }
+                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                                     c.exemptionStatus === 'FAILED'
                                       ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-500/30'
                                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950/60 dark:hover:text-rose-300'
@@ -862,14 +927,18 @@ export const CommitteeDashboard: React.FC = () => {
 
                                 <button
                                   onClick={() =>
-                                    updateCourseMutation.mutate({
+                                    updateExemptionStatusMutation.mutate({
                                       trackingCode: activeApp.trackingCode,
                                       courseId,
                                       exemptionStatus: 'PENDING',
                                     })
                                   }
-                                  disabled={updateCourseMutation.isPending || c.exemptionStatus === 'PENDING'}
-                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 ${
+                                  disabled={
+                                    activeApp.applicationStatus === 'CONCLUDED' ||
+                                    updateExemptionStatusMutation.isPending ||
+                                    c.exemptionStatus === 'PENDING'
+                                  }
+                                  className={`px-3 py-1.5 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                                     c.exemptionStatus === 'PENDING'
                                       ? 'bg-amber-500 text-white shadow-sm ring-2 ring-amber-500/30'
                                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-amber-950/60 dark:hover:text-amber-300'
@@ -1001,13 +1070,14 @@ export const CommitteeDashboard: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <label className="block text-sm font-bold text-slate-700 dark:text-slate-200">
-                    Ders Türü *
+                    Ders Türü (Opsiyonel)
                   </label>
                   <select
                     value={newCourseType}
-                    onChange={(e) => setNewCourseType(e.target.value as CourseType)}
+                    onChange={(e) => setNewCourseType(e.target.value as CourseType | '')}
                     className="w-full px-4 py-3 border border-slate-300 dark:border-slate-700 rounded-2xl text-base bg-white dark:bg-slate-950 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500"
                   >
+                    <option value="">Otomatik</option>
                     <option value="MANDATORY">Zorunlu</option>
                     <option value="ELECTIVE">Seçmeli</option>
                     <option value="COMMON_MANDATORY">Ortak Zorunlu</option>
@@ -1309,19 +1379,20 @@ export const CommitteeDashboard: React.FC = () => {
                           <div className="flex items-center gap-2">
                             {res.targetCourseCode && !isAlreadyTarget ? (
                               <button
+                                disabled={activeApp?.applicationStatus === 'CONCLUDED' || updateTargetCourseMutation.isPending}
                                 onClick={() => {
+                                  if (!res.targetCourseCode) return;
                                   const courseId = evaluatingCourse.id ?? 1;
-                                  updateCourseMutation.mutate({
+                                  updateTargetCourseMutation.mutate({
                                     trackingCode: activeTrackingCode,
                                     courseId,
-                                    newCourseCode: res.targetCourseCode,
+                                    newTargetCourseCode: res.targetCourseCode,
                                   });
                                   setEvaluatingCourse((prev) =>
                                     prev ? { ...prev, targetCourseCode: res.targetCourseCode! } : null
                                   );
-                                  showFeedback(`Hedef ders ${res.targetCourseCode} olarak atandı.`);
                                 }}
-                                className="text-xs sm:text-sm font-bold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 shadow-2xs"
+                                className="text-xs sm:text-sm font-bold bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
                                 title="Bu adayı öğrencinin hedef Erciyes karşılığı olarak seç"
                               >
                                 <Check className="w-3.5 h-3.5" />

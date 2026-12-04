@@ -1,8 +1,51 @@
-export type TransferType = 'LATERAL_TRANSFER' | 'VERTICAL_TRANSFER';
+export type TransferType = 'LATERAL_TRANSFER' | 'VERTICAL_TRANSFER' | 'PREVIOUS_EDUCATION';
+
+export const getTransferTypeLabel = (type?: TransferType | null): string => {
+  switch (type) {
+    case 'LATERAL_TRANSFER':
+      return 'Yatay Geçiş';
+    case 'VERTICAL_TRANSFER':
+      return 'Dikey Geçiş (DGS)';
+    case 'PREVIOUS_EDUCATION':
+      return 'Önceki Öğrenim';
+    default:
+      return type || '-';
+  }
+};
+
+export type AssignedGrade = 'FIRST_YEAR' | 'SECOND_YEAR' | 'THIRD_YEAR' | 'FOURTH_YEAR';
+
+export const getAssignedGradeLabel = (grade?: AssignedGrade | null): string => {
+  switch (grade) {
+    case 'FIRST_YEAR':
+      return '1. Sınıf';
+    case 'SECOND_YEAR':
+      return '2. Sınıf';
+    case 'THIRD_YEAR':
+      return '3. Sınıf';
+    case 'FOURTH_YEAR':
+      return '4. Sınıf';
+    default:
+      return 'Belirlenmedi';
+  }
+};
 
 export type CourseLanguage = 'TURKISH' | 'ENGLISH';
 
 export type CourseType = 'COMMON_MANDATORY' | 'MANDATORY' | 'ELECTIVE';
+
+export const getCourseTypeLabel = (type?: CourseType | null): string => {
+  switch (type) {
+    case 'COMMON_MANDATORY':
+      return 'Ortak Zorunlu';
+    case 'MANDATORY':
+      return 'Zorunlu';
+    case 'ELECTIVE':
+      return 'Seçmeli';
+    default:
+      return 'Belirtilmedi';
+  }
+};
 
 export type Grade = 'AA' | 'BA' | 'BB' | 'CB' | 'CC' | 'DC' | 'DD' | 'FD' | 'FF' | 'S' | 'U' | 'M' | 'ET';
 
@@ -51,13 +94,11 @@ export interface SelectedCourseRequestDto {
   courseCode: string;
   courseName: string;
   semester: string;
-  semesterName?: string;
   courseLanguage?: CourseLanguage;
-  courseType: CourseType;
+  courseType?: CourseType;
   ects: number;
   grade: Grade;
   targetCourseCode: string;
-  exemptionStatus?: ExemptionStatus;
 }
 
 export interface TranscriptRequestDto {
@@ -70,7 +111,8 @@ export interface ApplicationRequestDto {
   transcriptRequestDto: TranscriptRequestDto;
   courses: SelectedCourseRequestDto[];
   transferType: TransferType;
-  academicYear: string;
+  isGraduated?: boolean | null;
+  isAssociated?: boolean | null;
 }
 
 export interface ApplicationUserResponseDto {
@@ -91,11 +133,16 @@ export interface SelectedCourseResponse {
   semesterName?: string;
   semester?: string;
   courseLanguage?: CourseLanguage;
-  courseType: CourseType;
+  courseType?: CourseType;
   ects: number;
   grade?: Grade;
-  targetCourseCode: string;
+  targetCourseCode: string | null;
   exemptionStatus: ExemptionStatus;
+}
+
+export interface TargetCourseUpdateResponseDto {
+  selectedCourse: SelectedCourseResponse;
+  warnings: string[];
 }
 
 export interface ApplicationResponseDto {
@@ -105,6 +152,7 @@ export interface ApplicationResponseDto {
   transferType: TransferType;
   selectedCourses: SelectedCourseResponse[];
   academicYear?: string;
+  assignedGrade?: AssignedGrade | null;
 }
 
 export interface SimpleApplicationResponseDto {
@@ -121,7 +169,6 @@ export interface ExemptionResponseDto {
   sourceCourseName?: string;
   targetCourseCode?: string;
   targetCourseName?: string;
-  academicYear?: string;
   llmReport?: string;
   missingTopics?: string;
   llmSimilarityPercent?: number;

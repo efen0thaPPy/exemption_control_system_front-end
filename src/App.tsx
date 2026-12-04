@@ -22,24 +22,19 @@ const queryClient = new QueryClient({
 
 function CommitteeProtectedView({ onLogin }: { onLogin: () => void }) {
   return (
-    <div className="w-full my-6 bg-white dark:bg-slate-900 p-8 sm:p-12 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm text-center space-y-5 animate-in fade-in duration-200">
-      <div className="w-16 h-16 rounded-2xl bg-brand-50 dark:bg-brand-950/70 text-brand-600 dark:text-brand-400 flex items-center justify-center mx-auto shadow-sm">
-        <ShieldAlert className="w-8 h-8" />
+    <div className="max-w-md w-full mx-auto my-12 bg-white dark:bg-slate-900 p-7 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm text-center space-y-4">
+      <div className="w-12 h-12 rounded-xl bg-brand-50 dark:bg-brand-950/70 text-brand-600 dark:text-brand-400 flex items-center justify-center mx-auto">
+        <ShieldAlert className="w-6 h-6" />
       </div>
+      <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+        Komisyon Girişi Gerekli
+      </h2>
       <div>
-        <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-          Yetkili Girişi Gereklidir
-        </h2>
-        <p className="text-sm sm:text-base text-slate-500 dark:text-slate-400 leading-relaxed max-w-xl mx-auto mt-2">
-          Komisyon yönetim paneline ve intibak kararlarına erişmek için lütfen komisyon üyesi olarak oturum açınız.
-        </p>
-      </div>
-      <div className="pt-2">
         <button
           onClick={onLogin}
-          className="bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 px-8 rounded-xl text-sm sm:text-base transition-colors shadow-sm"
+          className="bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 px-6 rounded-lg text-sm transition-colors shadow-sm"
         >
-          Komisyon Giriş Ekranını Aç
+          Komisyon Girişi Yap
         </button>
       </div>
     </div>
@@ -84,7 +79,7 @@ function MainLayout() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 bg-[radial-gradient(ellipse_at_top,rgba(29,95,153,0.06),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(59,130,182,0.12),transparent_55%)] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Navigation Bar */}
       <Navbar
         isCommitteeLoggedIn={isCommitteeLoggedIn}
@@ -94,8 +89,8 @@ function MainLayout() {
         onToggleDarkMode={toggleDarkMode}
       />
 
-      {/* Main Container - Full Width */}
-      <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 2xl:px-12 py-5 lg:py-7 flex flex-col">
+      {/* Main Container */}
+      <main className="flex-1 w-full max-w-[88rem] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col">
         <Routes>
           <Route path="/" element={<StudentApplicationFlow />} />
           <Route path="/basvuru" element={<Navigate to="/" replace />} />

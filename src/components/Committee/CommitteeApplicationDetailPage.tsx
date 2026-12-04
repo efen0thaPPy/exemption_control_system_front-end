@@ -21,16 +21,24 @@ import {
   BarChart2,
   Award,
   Globe2,
-  Sparkles
+  Sparkles,
+  Lock,
+  Unlock
 } from 'lucide-react';
 import { exemptionApi } from '../../api/exemptionApi';
 import type { 
+  ApplicationResponseDto,
   CourseType, 
   ExemptionResponseDto, 
   ExemptionStatus, 
   Grade, 
-  SelectedCourseRequestDto, 
-  SelectedCourseResponse 
+  SelectedCourseRequestDto,
+  TargetCourseUpdateResponseDto
+} from '../../types';
+import {
+  getAssignedGradeLabel,
+  getCourseTypeLabel,
+  getTransferTypeLabel,
 } from '../../types';
 
 export const CommitteeApplicationDetailPage: React.FC = () => {
@@ -53,7 +61,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
   const [newCourseSemester, setNewCourseSemester] = useState('1');
   const [newEcts, setNewEcts] = useState<number>(5);
   const [newGrade, setNewGrade] = useState<Grade>('AA');
-  const [newCourseType, setNewCourseType] = useState<CourseType>('MANDATORY');
+  const [newCourseType, setNewCourseType] = useState<CourseType | ''>('');
   const [newCourseLanguage, setNewCourseLanguage] = useState<'TURKISH' | 'ENGLISH'>('TURKISH');
   const [newTargetCourseCode, setNewTargetCourseCode] = useState('');
   const [newCourseFile, setNewCourseFile] = useState<File | null>(null);
@@ -64,9 +72,22 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     type: 'success' | 'error';
   } | null>(null);
 
+  const [targetWarningsAlert, setTargetWarningsAlert] = useState<{
+    courseLabel: string;
+    targetCode: string;
+    warnings: string[];
+  } | null>(null);
+
+  const [yearSwitchNotice, setYearSwitchNotice] = useState<{
+    academicYear: string;
+    resetCourseCodes: string[];
+  } | null>(null);
+
+  const [refetchedReportCounts, setRefetchedReportCounts] = useState<Record<number, number>>({});
+
   const showFeedback = (message: string, type: 'success' | 'error' = 'success') => {
     setActionFeedback({ message, type });
-    setTimeout(() => setActionFeedback(null), 3500);
+    setTimeout(() => setActionFeedback(null), 4000);
   };
 
   // Fetch application detail
@@ -83,57 +104,216 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     enabled: !!trackingCode,
   });
 
-  // Fetch Erciyes courses in the SAME academic year as application
-  const { data: erciyesCourses = [] } = useQuery({
-    queryKey: ['erciyes-courses-year', activeApp?.academicYear, activeApp?.transferType],
-    queryFn: async () => {
-      if (activeApp?.academicYear) {
-        try {
-          const yearCourses = await exemptionApi.getCoursesByAcademicYear(activeApp.academicYear);
-          if (yearCourses && yearCourses.length > 0) return yearCourses;
-        } catch {
-          // fallback to transfer type
-        }
+  // Fetch available academic years for curriculum dropdown
+  const { data: academicYears = [] } = useQuery({
+    queryKey: ['erciyes-academic-years'],
+    queryFn: () => exemptionApi.getAcademicYears(),
+  });
+
+  // Fetch Erciyes courses for the application's academic year
+  const { data: erciyesCourses = [], isFetching: isFetchingYearCourses } = useQuery({
+    queryKey: ['erciyes-courses-year', activeApp?.academicYear ?? null],
+    queryFn: async ({ queryKey }) => {
+      const [, year] = queryKey as [string, string | null];
+      if (year) {
+        return exemptionApi.getCoursesByAcademicYear(year);
       }
-      return exemptionApi.getErciyesCourses(activeApp?.transferType || 'LATERAL_TRANSFER');
+      return exemptionApi.getErciyesCourses({
+        transferType: activeApp?.transferType || 'LATERAL_TRANSFER',
+      });
     },
     enabled: !!activeApp,
+    staleTime: 1000 * 60,
   });
 
-  // Mutation: Update course status / target course
-  const updateCourseMutation = useMutation({
-    mutationFn: (params: {
-      courseId: number;
-      newTargetCourseCode?: string;
-      newCourseCode?: string;
-      exemptionStatus?: ExemptionStatus;
-    }) =>
-      exemptionApi.updateCourseStatus(trackingCode!, params.courseId, {
-        newTargetCourseCode: params.newTargetCourseCode || params.newCourseCode,
-        exemptionStatus: params.exemptionStatus,
-      }),
-    onSuccess: (updatedCourse: SelectedCourseResponse) => {
+  // Mutation: Update target Erciyes course (PATCH /target-course-code)
+  const updateTargetCourseMutation = useMutation({
+    mutationFn: (params: { courseId: number; newTargetCourseCode: string }) =>
+      exemptionApi.updateCourseTargetCode(
+        trackingCode!,
+        params.courseId,
+        params.newTargetCourseCode
+      ),
+    onSuccess: (result: TargetCourseUpdateResponseDto) => {
+      if (result.selectedCourse) {
+        queryClient.setQueryData<ApplicationResponseDto>(
+          ['application', trackingCode],
+          (old) => {
+            if (!old) return old;
+            return {
+              ...old,
+              selectedCourses: old.selectedCourses.map((course) =>
+                course.id === result.selectedCourse.id ? result.selectedCourse : course
+              ),
+            };
+          }
+        );
+      }
       queryClient.invalidateQueries({ queryKey: ['application', trackingCode] });
-      const targetMsg = updatedCourse.targetCourseCode ? `Hedef: ${updatedCourse.targetCourseCode}` : '';
-      const statusMsg = updatedCourse.exemptionStatus
-        ? (updatedCourse.exemptionStatus === 'PASSED' ? 'Kabul' : updatedCourse.exemptionStatus === 'FAILED' ? 'Ret' : 'Beklemede')
-        : 'Beklemede';
-      showFeedback(`Ders güncellendi: ${updatedCourse.courseName || updatedCourse.courseCode} (${targetMsg ? targetMsg + ', ' : ''}Durum: ${statusMsg})`);
+
+      const updated = result.selectedCourse;
+      const courseLabel = updated?.courseName || updated?.courseCode || 'Ders';
+      const targetCode = updated?.targetCourseCode || '';
+
+      showFeedback(
+        `Hedef ders güncellendi: ${courseLabel}${targetCode ? ` → ${targetCode}` : ''}`
+      );
+
+      if (result.warnings && result.warnings.length > 0) {
+        setTargetWarningsAlert({
+          courseLabel,
+          targetCode,
+          warnings: result.warnings,
+        });
+      } else {
+        setTargetWarningsAlert(null);
+      }
     },
     onError: (err: unknown) => {
-      showFeedback((err as Error).message || 'Ders güncellenirken hata oluştu.', 'error');
+      showFeedback((err as Error).message || 'Hedef ders güncellenirken hata oluştu.', 'error');
     },
   });
 
-  // Mutation: Update overall application status
+  // Mutation: Update exemption status (PATCH /exemption-status)
+  const updateExemptionStatusMutation = useMutation({
+    mutationFn: (params: { courseId: number; exemptionStatus: ExemptionStatus }) =>
+      exemptionApi.updateCourseExemptionStatus(
+        trackingCode!,
+        params.courseId,
+        params.exemptionStatus
+      ),
+    onSuccess: (updatedStatus: ExemptionStatus, vars) => {
+      queryClient.setQueryData<ApplicationResponseDto>(
+        ['application', trackingCode],
+        (old) => {
+          if (!old) return old;
+          return {
+            ...old,
+            selectedCourses: old.selectedCourses.map((course) =>
+              course.id === vars.courseId
+                ? { ...course, exemptionStatus: updatedStatus }
+                : course
+            ),
+          };
+        }
+      );
+      queryClient.invalidateQueries({ queryKey: ['application', trackingCode] });
+      const statusLabel =
+        updatedStatus === 'PASSED'
+          ? 'Kabul'
+          : updatedStatus === 'FAILED'
+          ? 'Ret'
+          : 'Beklemede';
+      showFeedback(`Muafiyet durumu güncellendi: ${statusLabel}`);
+    },
+    onError: (err: unknown) => {
+      showFeedback((err as Error).message || 'Muafiyet durumu güncellenirken hata oluştu.', 'error');
+    },
+  });
+
+  // Mutation: Change curriculum academic year (PUT /academic-year)
+  const updateAcademicYearMutation = useMutation({
+    mutationFn: (academicYear: string) =>
+      exemptionApi.updateAcademicYear(trackingCode!, academicYear),
+    onSuccess: async (updatedApp: ApplicationResponseDto, newAcademicYear: string) => {
+      const targetYear = updatedApp.academicYear || newAcademicYear;
+      setTargetWarningsAlert(null);
+
+      try {
+        await queryClient.fetchQuery({
+          queryKey: ['erciyes-courses-year', targetYear],
+          queryFn: () => exemptionApi.getCoursesByAcademicYear(targetYear),
+          staleTime: 0,
+        });
+      } catch {
+        queryClient.invalidateQueries({ queryKey: ['erciyes-courses-year', targetYear] });
+      }
+
+      queryClient.setQueryData(['application', trackingCode], updatedApp);
+      if (updatedApp.trackingCode && updatedApp.trackingCode !== trackingCode) {
+        queryClient.setQueryData(['application', updatedApp.trackingCode], updatedApp);
+      }
+
+      const unmappedCourses = (updatedApp.selectedCourses || []).filter(
+        (c) => !c.targetCourseCode || !c.targetCourseCode.trim()
+      );
+      if (unmappedCourses.length > 0) {
+        setYearSwitchNotice({
+          academicYear: targetYear,
+          resetCourseCodes: unmappedCourses.map((c) => c.courseCode),
+        });
+      } else {
+        setYearSwitchNotice(null);
+      }
+
+      queryClient.invalidateQueries({
+        queryKey: ['exemption-reports', trackingCode],
+      });
+
+      const coursesWithIds = (updatedApp.selectedCourses || []).filter(
+        (c): c is typeof c & { id: number } => typeof c.id === 'number'
+      );
+
+      if (coursesWithIds.length > 0) {
+        const settled = await Promise.allSettled(
+          coursesWithIds.map(async (c) => {
+            const reports = await queryClient.fetchQuery({
+              queryKey: ['exemption-reports', trackingCode, c.id, targetYear],
+              queryFn: () => exemptionApi.getExemptionReports(trackingCode!, c.id),
+              staleTime: 0,
+            });
+            return { courseId: c.id, reports };
+          })
+        );
+
+        const nextCounts: Record<number, number> = {};
+        let openModalFreshReports: ExemptionResponseDto[] | null = null;
+        for (const item of settled) {
+          if (item.status === 'fulfilled') {
+            nextCounts[item.value.courseId] = item.value.reports.length;
+            if (
+              similarityModalData &&
+              similarityModalData.courseId === item.value.courseId
+            ) {
+              openModalFreshReports = item.value.reports;
+            }
+          }
+        }
+        setRefetchedReportCounts(nextCounts);
+
+        if (similarityModalData && openModalFreshReports !== null) {
+          const updatedCourse = updatedApp.selectedCourses.find(
+            (c) => c.id === similarityModalData.courseId
+          );
+          setSimilarityModalData({
+            ...similarityModalData,
+            targetCourseName: updatedCourse?.targetCourseCode || '',
+            results: openModalFreshReports,
+          });
+          setCandidateFilter('ALL');
+        }
+      }
+
+      showFeedback(
+        unmappedCourses.length > 0
+          ? `Müfredat ${targetYear} oldu — ${unmappedCourses.length} ders sıfırlandı.`
+          : `Müfredat ${targetYear} olarak güncellendi.`
+      );
+    },
+    onError: (err: unknown) => {
+      showFeedback((err as Error).message || 'Müfredat yılı güncellenemedi.', 'error');
+    },
+  });
+
+  // Mutation: Update overall application status (PATCH /status)
   const updateAppStatusMutation = useMutation({
     mutationFn: (status: 'PENDING' | 'CONCLUDED') =>
       exemptionApi.updateApplicationStatus(trackingCode!, status),
     onSuccess: (updated) => {
-      queryClient.invalidateQueries({ queryKey: ['application', trackingCode] });
+      queryClient.setQueryData(['application', trackingCode], updated);
       queryClient.invalidateQueries({ queryKey: ['applications'] });
       showFeedback(
-        `Başvuru durumu güncellendi: ${updated.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'Beklemede'}`
+        `Başvuru durumu: ${updated.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'Beklemede'}`
       );
     },
     onError: (err: unknown) => {
@@ -147,7 +327,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       exemptionApi.deleteCourse(trackingCode!, courseId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['application', trackingCode] });
-      showFeedback('Ders başvurudan başarıyla kaldırıldı.');
+      showFeedback('Ders başvurudan kaldırıldı.');
     },
     onError: (err: unknown) => {
       showFeedback((err as Error).message || 'Ders silinemedi.', 'error');
@@ -162,7 +342,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ['application', trackingCode] });
       setIsAddCourseModalOpen(false);
       resetAddCourseForm();
-      showFeedback('Yeni ders başarıyla eklendi.');
+      showFeedback('Yeni ders eklendi.');
     },
     onError: (err: unknown) => {
       setAddCourseError((err as Error).message || 'Ders eklenirken bir hata oluştu.');
@@ -184,6 +364,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
     onSuccess: (results, vars) => {
       const course = activeApp?.selectedCourses.find((c) => c.id === vars.courseId);
+      setRefetchedReportCounts((prev) => ({ ...prev, [vars.courseId]: results.length }));
       setSimilarityModalData({
         courseId: vars.courseId,
         courseCode: course?.courseCode || '',
@@ -192,7 +373,11 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         results,
       });
       setCandidateFilter('ALL');
-      showFeedback(vars.forceReevaluate ? 'Ders benzerlik analizi model çalıştırılarak sıfırdan yapıldı.' : 'Ders muafiyet raporu açıldı.');
+      showFeedback(
+        vars.forceReevaluate
+          ? 'Yapay zeka analizi yeniden çalıştırıldı.'
+          : 'Benzerlik raporu açıldı.'
+      );
     },
     onError: (err: unknown) => {
       showFeedback((err as Error).message || 'Benzerlik analizi yapılamadı.', 'error');
@@ -205,7 +390,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     setNewCourseSemester('1');
     setNewEcts(5);
     setNewGrade('AA');
-    setNewCourseType('MANDATORY');
+    setNewCourseType('');
     setNewCourseLanguage('TURKISH');
     setNewTargetCourseCode('');
     setNewCourseFile(null);
@@ -214,13 +399,17 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
 
   const handleAddCourseSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (activeApp?.applicationStatus === 'CONCLUDED') {
+      setAddCourseError('Sonuçlandırılmış başvuruya ders eklenemez.');
+      return;
+    }
     if (!newCourseCode.trim() || !newCourseName.trim() || !newCourseFile) {
-      setAddCourseError('Lütfen tüm zorunlu alanları doldurun ve ders içeriği PDF belgesini yükleyin.');
+      setAddCourseError('Zorunlu alanları doldurun ve içerik PDF yükleyin.');
       return;
     }
 
     if (!newTargetCourseCode.trim()) {
-      setAddCourseError('Lütfen eşleştirilecek hedef Erciyes dersini seçiniz.');
+      setAddCourseError('Hedef Erciyes dersini seçiniz.');
       return;
     }
 
@@ -230,10 +419,9 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       semester: newCourseSemester.trim() || '1',
       ects: Number(newEcts),
       grade: newGrade,
-      courseType: newCourseType,
       courseLanguage: newCourseLanguage,
       targetCourseCode: newTargetCourseCode.trim().toUpperCase(),
-      exemptionStatus: 'PENDING',
+      ...(newCourseType ? { courseType: newCourseType } : {}),
     };
 
     addCourseMutation.mutate({ courseDto: payload, file: newCourseFile });
@@ -241,53 +429,65 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="py-20 text-center text-slate-500 dark:text-slate-400">
-        <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-semibold">Başvuru detayları yükleniyor...</p>
+      <div className="py-16 text-center text-slate-500 dark:text-slate-400">
+        <div className="w-7 h-7 border-2 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+        <p className="text-sm font-medium">Başvuru yükleniyor...</p>
       </div>
     );
   }
 
   if (isError || !activeApp) {
     return (
-      <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-rose-200 dark:border-rose-800 text-center space-y-4">
-        <p className="text-base font-bold text-rose-600 dark:text-rose-400">
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-8 border border-rose-200 dark:border-rose-800 text-center space-y-3">
+        <p className="text-base font-semibold text-rose-600 dark:text-rose-400">
           {(error as Error)?.message || 'Başvuru kaydı bulunamadı.'}
         </p>
         <button
           onClick={() => navigate('/komisyon')}
-          className="inline-flex items-center gap-2 text-sm font-bold text-brand-600 hover:text-brand-700"
+          className="inline-flex items-center gap-2 text-sm font-semibold text-brand-600 hover:text-brand-700"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Başvurular Listesine Dön</span>
+          <span>Başvurulara Dön</span>
         </button>
       </div>
     );
   }
 
+  const isConcluded = activeApp.applicationStatus === 'CONCLUDED';
   const passedCount = activeApp.selectedCourses.filter((c) => c.exemptionStatus === 'PASSED').length;
   const failedCount = activeApp.selectedCourses.filter((c) => c.exemptionStatus === 'FAILED').length;
   const pendingCount = activeApp.selectedCourses.filter((c) => c.exemptionStatus === 'PENDING').length;
+  const unmappedCount = activeApp.selectedCourses.filter(
+    (c) => !c.targetCourseCode || !c.targetCourseCode.trim()
+  ).length;
+  const hasPendingCourses = pendingCount > 0;
+
+  const yearOptions = Array.from(
+    new Set([
+      ...(activeApp.academicYear ? [activeApp.academicYear] : []),
+      ...academicYears,
+    ])
+  );
 
   return (
-    <div className="space-y-5 w-full">
-      {/* Top Back Navigation Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="space-y-4 w-full">
+      {/* Top Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <button
           onClick={() => navigate('/komisyon')}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:text-brand-600 dark:hover:text-brand-400 bg-white dark:bg-slate-900 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm transition-colors self-start"
+          className="h-9 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 bg-white dark:bg-slate-900 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 shadow-sm transition-colors self-start"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Tüm Başvurulara Dön</span>
+          <span>Başvurular</span>
         </button>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           {actionFeedback && (
             <span
-              className={`text-sm font-semibold px-4 py-2 rounded-xl animate-in fade-in ${
+              className={`text-sm font-medium px-3.5 py-1.5 rounded-lg border ${
                 actionFeedback.type === 'error'
-                  ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
-                  : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                  ? 'bg-rose-50 text-rose-800 dark:bg-rose-950/70 dark:text-rose-200 border-rose-200 dark:border-rose-800'
+                  : 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200 border-emerald-200 dark:border-emerald-800'
               }`}
             >
               {actionFeedback.message}
@@ -297,7 +497,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
           <button
             onClick={() => refetch()}
             disabled={isFetching}
-            className="flex items-center gap-2 text-base font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
+            className="h-9 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors shadow-sm"
           >
             <RefreshCw className={`w-4 h-4 text-slate-500 ${isFetching ? 'animate-spin' : ''}`} />
             <span>Yenile</span>
@@ -305,201 +505,339 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Student & Application Info Card */}
-      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 3xl:p-10 border border-slate-200 dark:border-slate-800 shadow-sm space-y-5 3xl:space-y-7 transition-colors">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 pb-5 border-b border-slate-100 dark:border-slate-800">
-          <div>
-            <div className="flex items-center gap-3 flex-wrap">
-              <span className="font-mono text-base 3xl:text-lg font-bold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/70 px-3.5 py-1.5 3xl:px-4 3xl:py-2 rounded-xl border border-brand-200 dark:border-brand-800">
+      {/* Non-blocking Target Warnings Alert */}
+      {targetWarningsAlert && (
+        <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+            <div className="space-y-1 text-sm">
+              <p className="font-semibold">
+                Kaydedildi — Uyarılar ({targetWarningsAlert.courseLabel}
+                {targetWarningsAlert.targetCode ? ` → ${targetWarningsAlert.targetCode}` : ''})
+              </p>
+              <ul className="list-disc list-inside text-amber-900 dark:text-amber-200 space-y-0.5">
+                {targetWarningsAlert.warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTargetWarningsAlert(null)}
+            className="text-amber-600 dark:text-amber-400 hover:text-amber-900 dark:hover:text-amber-200 p-1 rounded-md flex-shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Concluded Lock Banner */}
+      {isConcluded && (
+        <div className="px-4 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Lock className="w-4 h-4 text-slate-500" />
+            <span>Sonuçlandı — Düzenleme Kilitli</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => updateAppStatusMutation.mutate('PENDING')}
+            disabled={updateAppStatusMutation.isPending}
+            className="h-8 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 transition-colors self-start sm:self-auto"
+          >
+            <Unlock className="w-3.5 h-3.5" />
+            <span>Yeniden İncelemeye Al</span>
+          </button>
+        </div>
+      )}
+
+      {/* Unmapped Courses Banner */}
+      {unmappedCount > 0 && (
+        <div className="px-4 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-100 flex items-center gap-2.5 text-sm font-semibold">
+          <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+          <span>
+            {yearSwitchNotice
+              ? `${yearSwitchNotice.academicYear} müfredatında karşılığı bulunmayan ${unmappedCount} ders sıfırlandı — hedef ders seçin veya Ret verin.`
+              : `${unmappedCount} dersin hedef eşleştirmesi boş — hedef ders seçin veya Ret verin.`}
+          </span>
+        </div>
+      )}
+
+      {/* Application Summary Header Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+        {/* Top Row: Student Info + Primary Actions */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight">
+                {activeApp.student.firstName} {activeApp.student.lastName}
+              </h1>
+              <span className="font-mono text-xs sm:text-sm font-semibold text-brand-700 dark:text-brand-300 bg-brand-50 dark:bg-brand-950/70 px-2.5 py-0.5 rounded-md border border-brand-200 dark:border-brand-800">
                 {activeApp.trackingCode}
               </span>
               <span
-                className={`text-sm sm:text-base 3xl:text-lg px-3.5 py-1.5 3xl:px-4 3xl:py-2 rounded-full font-bold ${
-                  activeApp.applicationStatus === 'CONCLUDED'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
-                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
+                  isConcluded
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                    : 'bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                 }`}
               >
-                {activeApp.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'İnceleme Bekliyor'}
+                {isConcluded ? 'Sonuçlandı' : 'Beklemede'}
               </span>
-              {activeApp.academicYear && (
-                <span className="text-sm sm:text-base 3xl:text-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-3.5 py-1.5 3xl:px-4 3xl:py-2 rounded-xl font-mono font-medium flex items-center gap-1.5 border border-slate-200 dark:border-slate-700">
-                  <Calendar className="w-4 h-4 3xl:w-5 3xl:h-5 text-slate-400" />
-                  <span>Müfredat Yılı: {activeApp.academicYear}</span>
-                </span>
-              )}
             </div>
 
-            <h2 className="text-xl sm:text-2xl 3xl:text-3xl font-extrabold text-slate-900 dark:text-white mt-3">
-              {activeApp.student.firstName} {activeApp.student.lastName}
-            </h2>
-
-            <div className="flex items-center gap-4 text-sm sm:text-base 3xl:text-lg text-slate-500 dark:text-slate-400 mt-1.5 flex-wrap">
-              <span className="flex items-center gap-2">
-                <Building2 className="w-5 h-5 3xl:w-6 3xl:h-6 text-slate-400" />
-                <span>{activeApp.student.university}</span>
+            <div className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-400 flex-wrap">
+              <span className="inline-flex items-center gap-1.5">
+                <Building2 className="w-4 h-4 text-slate-400" />
+                <span className="font-medium">{activeApp.student.university}</span>
               </span>
-              <span>•</span>
-              <span className="flex items-center gap-2">
-                <GraduationCap className="w-5 h-5 3xl:w-6 3xl:h-6 text-slate-400" />
-                <span>{activeApp.transferType === 'LATERAL_TRANSFER' ? 'Yatay Geçiş' : 'Dikey Geçiş (DGS)'}</span>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <GraduationCap className="w-4 h-4 text-slate-400" />
+                <span>{getTransferTypeLabel(activeApp.transferType)}</span>
               </span>
             </div>
           </div>
 
-          {/* Primary Action Buttons: View Transcript PDF and Add Course */}
-          <div className="flex items-center gap-3.5 3xl:gap-4 flex-wrap">
+          <div className="flex items-center gap-2.5 flex-wrap">
             <a
               href={exemptionApi.getTranscriptPdfUrl(activeApp.trackingCode)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-base 3xl:text-lg font-bold px-5 py-3 3xl:px-6 3xl:py-3.5 rounded-2xl border border-slate-300 dark:border-slate-700 transition-colors shadow-sm"
+              className="h-9 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-semibold px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
             >
-              <FileText className="w-5 h-5 3xl:w-6 3xl:h-6 text-slate-600 dark:text-slate-400" />
-              <span>Transkript PDF&apos;ini Aç</span>
-              <ExternalLink className="w-4 h-4 3xl:w-5 3xl:h-5 text-slate-400" />
+              <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              <span>Transkript PDF</span>
+              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
             </a>
 
             <button
               onClick={() => {
+                if (isConcluded) return;
                 resetAddCourseForm();
                 setIsAddCourseModalOpen(true);
               }}
-              className="inline-flex items-center gap-2.5 bg-brand-600 hover:bg-brand-700 text-white text-base 3xl:text-lg font-bold px-5 py-3 3xl:px-6 3xl:py-3.5 rounded-2xl transition-colors shadow-sm"
+              disabled={isConcluded}
+              title={isConcluded ? 'Sonuçlanan başvuruya ders eklenemez' : 'Yeni ders ekle'}
+              className="h-9 inline-flex items-center gap-1.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold px-3.5 rounded-lg transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <Plus className="w-5 h-5 3xl:w-6 3xl:h-6" />
-              <span>Yeni Ders Ekle</span>
+              <Plus className="w-4 h-4" />
+              <span>Ders Ekle</span>
             </button>
           </div>
         </div>
 
-        {/* Quick summary metrics */}
-        <div className="flex items-center gap-5 text-sm sm:text-base 3xl:text-lg text-slate-600 dark:text-slate-300 flex-wrap">
-          <span>Toplam Ders: <strong className="text-slate-900 dark:text-white font-bold">{activeApp.selectedCourses.length}</strong></span>
-          <span>•</span>
-          <span className="text-emerald-700 dark:text-emerald-400 font-semibold">Kabul (Muaf): <strong>{passedCount}</strong></span>
-          <span>•</span>
-          <span className="text-rose-700 dark:text-rose-400 font-semibold">Reddedildi: <strong>{failedCount}</strong></span>
-          <span>•</span>
-          <span className="text-amber-700 dark:text-amber-400 font-semibold">Beklemede: <strong>{pendingCount}</strong></span>
+        {/* Bottom Row: Assigned Grade, Curriculum Year Switcher, and Counters */}
+        <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {/* Live Assigned Grade */}
+            <span className="inline-flex items-center gap-1.5 text-sm font-semibold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800">
+              <Award className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Atanan Sınıf: <strong>{getAssignedGradeLabel(activeApp.assignedGrade)}</strong></span>
+            </span>
+
+            {/* Curriculum Year Selector */}
+            <div className="inline-flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
+              <Calendar className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              <label htmlFor="committee-academic-year" className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                Müfredat:
+              </label>
+              <select
+                id="committee-academic-year"
+                value={activeApp.academicYear || ''}
+                disabled={isConcluded || updateAcademicYearMutation.isPending || yearOptions.length === 0}
+                onChange={(e) => {
+                  const nextYear = e.target.value;
+                  if (nextYear && nextYear !== activeApp.academicYear) {
+                    updateAcademicYearMutation.mutate(nextYear);
+                  }
+                }}
+                className="font-mono font-semibold text-sm bg-white dark:bg-slate-900 text-slate-900 dark:text-white px-2 py-0.5 rounded border border-slate-300 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {yearOptions.length === 0 ? (
+                  <option value="">Yükleniyor...</option>
+                ) : (
+                  yearOptions.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))
+                )}
+              </select>
+              {updateAcademicYearMutation.isPending && (
+                <div className="w-3.5 h-3.5 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
+              )}
+            </div>
+          </div>
+
+          {/* Decision Counters */}
+          <div className="flex items-center gap-3 text-sm tabular-nums flex-wrap">
+            <span className="text-slate-600 dark:text-slate-300">
+              Toplam: <strong className="text-slate-900 dark:text-white">{activeApp.selectedCourses.length}</strong>
+            </span>
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+              Kabul: <strong>{passedCount}</strong>
+            </span>
+            <span className="text-rose-700 dark:text-rose-400 font-medium">
+              Ret: <strong>{failedCount}</strong>
+            </span>
+            <span className="text-amber-700 dark:text-amber-400 font-medium">
+              Bekleyen: <strong>{pendingCount}</strong>
+            </span>
+            {unmappedCount > 0 && (
+              <span className="text-amber-700 dark:text-amber-400 font-semibold">
+                Eşleşmemiş: <strong>{unmappedCount}</strong>
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Courses List Section */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Layers className="w-6 h-6 text-brand-600 dark:text-brand-400" />
-            <span>Ders Değerlendirme ve İntibak Eşleştirmeleri</span>
-          </h3>
-          <span className="text-sm sm:text-base text-slate-500 dark:text-slate-400 font-medium">
-            {activeApp.selectedCourses.length} Ders Kayıtlı
-          </span>
+      {/* Courses List */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Layers className="w-4 h-4 text-brand-600 dark:text-brand-400" />
+            <span>Ders Eşleştirmeleri ({activeApp.selectedCourses.length})</span>
+          </h2>
         </div>
 
         {activeApp.selectedCourses.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 rounded-2xl p-12 text-center text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-800 text-sm">
-            Bu başvuruda kayıtlı ders bulunmamaktadır. Yukarıdaki &apos;Yeni Ders Ekle&apos; butonu ile ders ekleyebilirsiniz.
+          <div className="bg-white dark:bg-slate-900 rounded-xl p-10 text-center text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-800 text-sm font-medium">
+            Kayıtlı ders yok.
           </div>
         ) : (
           activeApp.selectedCourses.map((c, idx) => {
-            const targetCourseObj = erciyesCourses.find((ec) => ec.courseCode === c.targetCourseCode);
-            const isEvaluating = evaluatingCourseId === c.id;
+            const courseId = c.id ?? (idx + 1);
+            const hasTargetCourse = Boolean(c.targetCourseCode && c.targetCourseCode.trim());
+            const targetCourseObj = hasTargetCourse
+              ? erciyesCourses.find((ec) => ec.courseCode === c.targetCourseCode)
+              : undefined;
+            const isEvaluating = evaluatingCourseId === courseId;
+            const isResetUnmapped = !hasTargetCourse;
+            const knownReportCount = refetchedReportCounts[courseId];
 
             return (
               <div
-                key={c.courseCode}
-                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs hover:border-slate-300 dark:hover:border-slate-700 transition-all p-5 lg:p-6 space-y-5"
+                key={c.id ?? `${c.courseCode}-${idx}`}
+                className={`rounded-xl border shadow-sm transition-colors p-4 sm:p-5 space-y-4 ${
+                  isResetUnmapped
+                    ? 'bg-amber-50/30 dark:bg-amber-950/15 border-amber-400 dark:border-amber-600 ring-1 ring-amber-400/30'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                }`}
               >
-                {/* 1. Comparison Grid: Source Course (Left) vs Target Course (Right) */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-                  {/* LEFT COLUMN: Source Course & Its Contents */}
-                  <div className="space-y-3.5 p-4 rounded-xl bg-slate-50/60 dark:bg-slate-800/30 border border-slate-200/80 dark:border-slate-800">
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Kaynak Ders (Öğrencinin Aldığı)
-                      </span>
-                      <span className="font-mono text-base font-extrabold px-3 py-0.5 rounded-lg bg-brand-50 dark:bg-brand-950/70 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800/70 shadow-2xs">
-                        {c.courseCode}
-                      </span>
+                {/* Unmapped warning strip */}
+                {isResetUnmapped && (
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-amber-100/80 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-semibold">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+                    <span>Hedef ders boş (Beklemede) — hedef ders seçin veya Ret verin</span>
+                  </div>
+                )}
+
+                {/* Comparison Grid */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+                  {/* LEFT: Source Course */}
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Kaynak Ders
+                        </span>
+                        <span className="font-mono text-sm font-bold px-2.5 py-0.5 rounded-md bg-brand-50 dark:bg-brand-950/70 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800">
+                          {c.courseCode}
+                        </span>
+                      </div>
+
+                      <h3 className="font-bold text-slate-900 dark:text-white text-base leading-snug">
+                        {c.courseName}
+                      </h3>
                     </div>
 
-                    <h4 className="font-bold text-slate-900 dark:text-white text-lg lg:text-xl leading-snug">
-                      {c.courseName}
-                    </h4>
-
-                    {/* Emphasized Course Metadata - Visibly larger than buttons */}
-                    <div className="flex items-center gap-2.5 flex-wrap pt-1">
-                      {/* AKTS / Kredi - Prominent badge */}
-                      <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 text-base font-bold shadow-2xs">
-                        <Award className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                    <div className="flex items-center gap-2 flex-wrap tabular-nums">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 text-sm font-semibold">
+                        <Award className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                         <span><strong>{c.ects}</strong> AKTS</span>
                       </span>
 
-                      {/* Harf Notu */}
                       {c.grade && (
-                        <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-mono text-base font-extrabold shadow-2xs">
-                          <span>Not: <strong>{c.grade}</strong></span>
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800 font-mono text-sm font-bold">
+                          Not: {c.grade}
                         </span>
                       )}
 
-                      {/* Ders Türü */}
-                      <span className="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-base font-semibold border border-slate-200 dark:border-slate-700 shadow-2xs">
-                        {c.courseType === 'MANDATORY' ? 'Zorunlu' : c.courseType === 'ELECTIVE' ? 'Seçmeli' : 'Ortak Zorunlu'}
-                      </span>
+                      {c.courseType && (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700">
+                          {getCourseTypeLabel(c.courseType)}
+                        </span>
+                      )}
 
-                      {/* Ders Dili */}
                       {c.courseLanguage && (
-                        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-base font-semibold border border-slate-200 dark:border-slate-700 shadow-2xs">
-                          <Globe2 className="w-4 h-4 text-slate-400" />
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700">
+                          <Globe2 className="w-3.5 h-3.5 text-slate-400" />
                           <span>{c.courseLanguage === 'ENGLISH' ? 'İngilizce' : 'Türkçe'}</span>
                         </span>
                       )}
 
-                      {/* Yarıyıl */}
                       {(c.semesterName || c.semester) && (
-                        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-base font-semibold border border-slate-200 dark:border-slate-700 shadow-2xs">
-                          <Calendar className="w-4 h-4 text-slate-400" />
-                          <span>{c.semesterName || `${c.semester}. Yarıyıl`}</span>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700">
+                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{c.semesterName || c.semester}</span>
                         </span>
                       )}
                     </div>
                   </div>
 
-                  {/* RIGHT COLUMN: Target Course Contents */}
-                  <div className="space-y-3.5 p-4 rounded-xl bg-slate-50/60 dark:bg-slate-800/30 border border-slate-200/80 dark:border-slate-800">
-                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-2.5">
-                      <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                        Hedef Erciyes Karşılığı ({activeApp.academicYear || 'Aktif Müfredat'})
-                      </span>
-                      {targetCourseObj && (
-                        <span className={`text-xs font-bold px-2.5 py-0.5 rounded-md ${
-                          c.ects >= targetCourseObj.ects 
-                            ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-100/70 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800' 
-                            : 'text-amber-700 dark:text-amber-300 bg-amber-100/70 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800'
-                        }`}>
-                          {c.ects >= targetCourseObj.ects 
-                            ? `✓ AKTS Karşılıyor (${c.ects} ≥ ${targetCourseObj.ects})` 
-                            : `⚠ AKTS Yetersiz (${c.ects} < ${targetCourseObj.ects})`}
+                  {/* RIGHT: Target Course */}
+                  <div className="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-3">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Hedef Erciyes ({activeApp.academicYear || 'Aktif'})
                         </span>
-                      )}
-                    </div>
+                        {targetCourseObj && (
+                          <span
+                            className={`text-xs font-semibold px-2 py-0.5 rounded-md tabular-nums ${
+                              c.ects >= targetCourseObj.ects
+                                ? 'text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800'
+                                : 'text-amber-700 dark:text-amber-300 bg-amber-100/80 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800'
+                            }`}
+                          >
+                            {c.ects >= targetCourseObj.ects
+                              ? `✓ AKTS Uygun (${c.ects} ≥ ${targetCourseObj.ects})`
+                              : `⚠ AKTS Düşük (${c.ects} < ${targetCourseObj.ects})`}
+                          </span>
+                        )}
+                      </div>
 
-                    {/* Target Course Selector */}
-                    <div>
                       <select
+                        key={`${activeApp.academicYear ?? 'year'}-${courseId}-${c.targetCourseCode ?? 'none'}`}
                         value={c.targetCourseCode || ''}
+                        disabled={
+                          isConcluded ||
+                          updateTargetCourseMutation.isPending ||
+                          updateAcademicYearMutation.isPending ||
+                          isFetchingYearCourses
+                        }
                         onChange={(e) => {
-                          if (e.target.value) {
-                            updateCourseMutation.mutate({
-                              courseId: c.id ?? (idx + 1),
+                          if (!isConcluded && e.target.value) {
+                            updateTargetCourseMutation.mutate({
+                              courseId,
                               newTargetCourseCode: e.target.value,
                             });
                           }
                         }}
-                        className="w-full text-base font-medium py-2.5 px-3.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500 transition-all shadow-2xs"
+                        className={`w-full h-10 text-sm font-medium px-3 border rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 disabled:opacity-50 disabled:cursor-not-allowed ${
+                          isResetUnmapped
+                            ? 'border-amber-400 dark:border-amber-500 bg-amber-50/40 dark:bg-amber-950/30'
+                            : 'border-slate-300 dark:border-slate-700'
+                        }`}
                       >
-                        <option value="">-- Hedef Erciyes Karşılığı Seçiniz --</option>
+                        <option value="">
+                          {isFetchingYearCourses
+                            ? 'Müfredat dersleri yükleniyor...'
+                            : '-- Hedef Ders Seçiniz --'}
+                        </option>
                         {erciyesCourses.map((ec) => (
                           <option key={ec.courseCode} value={ec.courseCode}>
                             {ec.courseCode} - {ec.courseName} ({ec.ects} AKTS)
@@ -508,156 +846,172 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                       </select>
                     </div>
 
-                    {/* Emphasized Target Course Metadata */}
                     {targetCourseObj ? (
-                      <div className="flex items-center gap-2.5 flex-wrap pt-1">
-                        <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 text-base font-bold shadow-2xs">
-                          <Award className="w-5 h-5 text-sky-600 dark:text-sky-400" />
+                      <div className="flex items-center gap-2 flex-wrap tabular-nums">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/60 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 text-sm font-semibold">
+                          <Award className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                           <span><strong>{targetCourseObj.ects}</strong> AKTS</span>
                         </span>
 
-                        <span className="inline-flex items-center px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-base font-semibold border border-slate-200 dark:border-slate-700 shadow-2xs">
-                          {targetCourseObj.courseType === 'MANDATORY' ? 'Zorunlu' : targetCourseObj.courseType === 'ELECTIVE' ? 'Seçmeli' : 'Ortak Zorunlu'}
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700">
+                          {getCourseTypeLabel(targetCourseObj.courseType)}
                         </span>
 
-                        {(targetCourseObj.semesterName || (targetCourseObj as { semester?: number }).semester) && (
-                          <span className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-base font-semibold border border-slate-200 dark:border-slate-700 shadow-2xs">
-                            <Calendar className="w-4 h-4 text-slate-400" />
-                            <span>{targetCourseObj.semesterName || `${(targetCourseObj as { semester?: number }).semester}. Yarıyıl`}</span>
+                        {targetCourseObj.semesterName && (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-medium border border-slate-200 dark:border-slate-700">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            <span>{targetCourseObj.semesterName}</span>
                           </span>
                         )}
                       </div>
                     ) : (
-                      <p className="text-sm text-slate-400 dark:text-slate-500 italic py-2">
-                        Akademik karşılaştırma ve benzerlik analizi için listeden hedef dersi seçiniz.
+                      <p className="text-sm text-amber-700 dark:text-amber-300 font-medium">
+                        {hasTargetCourse
+                          ? `${c.targetCourseCode} (${activeApp.academicYear || 'güncel'} müfredatında yok)`
+                          : 'Hedef ders seçilmedi'}
                       </p>
                     )}
                   </div>
                 </div>
 
-                {/* 2. ACTION BUTTONS: Positioned BENEATH both courses, simple & clean */}
-                <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3.5">
-                  {/* Left: Tools (PDF, Analysis, Delete) */}
-                  <div className="flex items-center gap-2.5 flex-wrap w-full sm:w-auto">
-                    {/* View PDF Button: Simple and lightweight */}
+                {/* Action Footer Bar */}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                  {/* Tools */}
+                  <div className="flex items-center gap-2 flex-wrap">
                     <a
-                      href={exemptionApi.getCourseContentPdfUrl(activeApp.trackingCode, c.id ?? (idx + 1))}
+                      href={exemptionApi.getCourseContentPdfUrl(activeApp.trackingCode, courseId)}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs lg:text-sm font-semibold px-3 py-2 rounded-xl text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors"
-                      title="Onaylı Ders İçeriği PDF Belgesini Aç"
+                      className="h-9 inline-flex items-center gap-1.5 text-sm font-medium px-3 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 transition-colors"
                     >
                       <FileText className="w-4 h-4 text-slate-400" />
                       <span>İçerik PDF</span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
                     </a>
 
-                    {/* Striking Hero: View Similarity Report Button (checks DB first) */}
                     <button
-                      onClick={() => evaluateSimilarityMutation.mutate({ courseId: c.id ?? (idx + 1), forceReevaluate: false })}
+                      onClick={() => evaluateSimilarityMutation.mutate({ courseId, forceReevaluate: false })}
                       disabled={isEvaluating}
-                      className="inline-flex items-center gap-2 text-xs lg:text-sm font-bold px-4 py-2 rounded-xl text-white bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-500 hover:to-indigo-600 shadow-md shadow-indigo-500/25 hover:shadow-lg hover:shadow-indigo-500/35 border border-indigo-400/30 transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-40 disabled:pointer-events-none"
-                      title="Veritabanındaki mevcut benzerlik raporunu görüntüler (yoksa modeli çalıştırır)"
+                      className="h-9 inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-sm transition-colors disabled:opacity-50"
                     >
                       {isEvaluating && !isForcingModel ? (
                         <>
-                          <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                           <span>Yükleniyor...</span>
                         </>
                       ) : (
                         <>
-                          <BarChart2 className="w-4 h-4 text-white" />
-                          <span>Benzerlik Raporu</span>
+                          <BarChart2 className="w-4 h-4" />
+                          <span>
+                            Benzerlik Raporu
+                            {typeof knownReportCount === 'number' ? ` (${knownReportCount})` : ''}
+                          </span>
                         </>
                       )}
                     </button>
 
-                    {/* Subtle Secondary: Yine de Modeli Çalıştır */}
                     <button
-                      onClick={() => evaluateSimilarityMutation.mutate({ courseId: c.id ?? (idx + 1), forceReevaluate: true })}
+                      onClick={() => evaluateSimilarityMutation.mutate({ courseId, forceReevaluate: true })}
                       disabled={isEvaluating}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-2 rounded-xl text-slate-500 dark:text-slate-400 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50/70 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-slate-800 transition-all disabled:opacity-40 disabled:pointer-events-none"
-                      title="Nadir durumlarda: Veritabanındaki rapordan bağımsız olarak yapay zeka modelini sıfırdan tekrar çalıştırır"
+                      className="h-9 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3 rounded-lg text-slate-600 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
                     >
                       {isEvaluating && isForcingModel ? (
                         <>
                           <div className="w-3.5 h-3.5 border-2 border-purple-500/30 border-t-purple-600 rounded-full animate-spin" />
-                          <span>Model Çalışıyor...</span>
+                          <span>Çalışıyor...</span>
                         </>
                       ) : (
                         <>
                           <Sparkles className="w-3.5 h-3.5 text-slate-400" />
-                          <span>Yine de Modeli Çalıştır</span>
+                          <span>Modeli Çalıştır</span>
                         </>
                       )}
                     </button>
 
-                    {/* Delete Course Action */}
                     <button
+                      disabled={isConcluded || deleteCourseMutation.isPending}
                       onClick={() => {
-                        if (confirm(`'${c.courseName}' dersini bu başvurudan silmek istediğinize emin misiniz?`)) {
-                          deleteCourseMutation.mutate(c.id ?? (idx + 1));
+                        if (isConcluded) return;
+                        if (confirm(`'${c.courseName}' dersini başvurudan silmek istediğinize emin misiniz?`)) {
+                          deleteCourseMutation.mutate(courseId);
                         }
                       }}
-                      className="text-xs font-semibold text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-3 py-2 rounded-xl transition-colors flex items-center gap-1.5"
-                      title="Dersi Bu Başvurudan Sil"
+                      className="h-9 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-2.5 rounded-lg transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={isConcluded ? 'Sonuçlanan başvuruda ders silinemez' : 'Dersi Sil'}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span>Dersi Sil</span>
+                      <Trash2 className="w-4 h-4" />
+                      <span>Sil</span>
                     </button>
                   </div>
 
-                  {/* Right: Muafiyet Kararı Segmented Control */}
-                  <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                    <span className="text-xs font-bold text-slate-400 dark:text-slate-500 hidden md:inline">
+                  {/* Decision Segmented Control */}
+                  <div className="flex items-center gap-2 justify-end">
+                    <span className="text-xs font-semibold text-slate-400 hidden md:inline">
                       Karar:
                     </span>
-                    <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    <div className="inline-flex items-center p-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                       <button
+                        disabled={
+                          isConcluded ||
+                          !hasTargetCourse ||
+                          updateExemptionStatusMutation.isPending
+                        }
                         onClick={() => {
-                          updateCourseMutation.mutate({
-                            courseId: c.id ?? (idx + 1),
+                          if (isConcluded || !hasTargetCourse) return;
+                          updateExemptionStatusMutation.mutate({
+                            courseId,
                             exemptionStatus: 'PASSED',
                           });
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs lg:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                        title={
+                          isConcluded
+                            ? 'Başvuru sonuçlandığı için değiştirilemez'
+                            : !hasTargetCourse
+                            ? 'Hedef ders atanmadan Kabul verilemez'
+                            : 'Kabul'
+                        }
+                        className={`h-8 px-3 rounded-md text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                           c.exemptionStatus === 'PASSED'
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400'
                         }`}
                       >
-                        <Check className="w-3.5 h-3.5 stroke-[3]" />
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                         <span>Kabul</span>
                       </button>
 
                       <button
+                        disabled={isConcluded || updateExemptionStatusMutation.isPending}
                         onClick={() => {
-                          updateCourseMutation.mutate({
-                            courseId: c.id ?? (idx + 1),
+                          if (isConcluded) return;
+                          updateExemptionStatusMutation.mutate({
+                            courseId,
                             exemptionStatus: 'FAILED',
                           });
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs lg:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                        className={`h-8 px-3 rounded-md text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                           c.exemptionStatus === 'FAILED'
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400'
+                            ? 'bg-rose-600 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400'
                         }`}
                       >
-                        <X className="w-3.5 h-3.5 stroke-[3]" />
+                        <X className="w-3.5 h-3.5 stroke-[2.5]" />
                         <span>Ret</span>
                       </button>
 
                       <button
+                        disabled={isConcluded || updateExemptionStatusMutation.isPending}
                         onClick={() => {
-                          updateCourseMutation.mutate({
-                            courseId: c.id ?? (idx + 1),
+                          if (isConcluded) return;
+                          updateExemptionStatusMutation.mutate({
+                            courseId,
                             exemptionStatus: 'PENDING',
                           });
                         }}
-                        className={`px-3 py-1.5 rounded-lg text-xs lg:text-sm font-bold transition-all flex items-center gap-1.5 ${
+                        className={`h-8 px-3 rounded-md text-xs sm:text-sm font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed ${
                           c.exemptionStatus === 'PENDING'
-                            ? 'bg-amber-500 text-white shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-amber-500 dark:hover:text-amber-400'
+                            ? 'bg-amber-500 text-white shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-amber-500 dark:hover:text-amber-400'
                         }`}
                       >
                         <Clock className="w-3.5 h-3.5" />
@@ -673,65 +1027,78 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       </div>
 
       {/* Bottom Finalize Bar */}
-      <div className="bg-white dark:bg-slate-900 rounded-2xl 3xl:rounded-3xl p-5 3xl:p-7 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors">
-        <div className="flex items-center gap-3 text-sm sm:text-base 3xl:text-lg text-slate-600 dark:text-slate-300">
-          <span className="font-semibold text-slate-700 dark:text-slate-200">İntibak Özeti:</span>
-          <span className="font-bold text-emerald-700 dark:text-emerald-400">{passedCount} Kabul</span>
-          <span>•</span>
-          <span className="font-bold text-rose-700 dark:text-rose-400">{failedCount} Ret</span>
-          <span>•</span>
-          <span className="font-bold text-amber-700 dark:text-amber-400">{pendingCount} Bekleyen</span>
+      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 text-sm tabular-nums flex-wrap">
+          <span className="font-semibold text-emerald-700 dark:text-emerald-400">{passedCount} Kabul</span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span className="font-semibold text-rose-700 dark:text-rose-400">{failedCount} Ret</span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span className="font-semibold text-amber-700 dark:text-amber-400">{pendingCount} Bekleyen</span>
+          <span className="text-slate-300 dark:text-slate-700">•</span>
+          <span className="font-semibold text-indigo-700 dark:text-indigo-300">
+            Atanan Sınıf: {getAssignedGradeLabel(activeApp.assignedGrade)}
+          </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          {activeApp.applicationStatus === 'CONCLUDED' ? (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full lg:w-auto justify-end">
+          {!isConcluded && hasPendingCourses && (
+            <span className="text-xs sm:text-sm font-medium text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>Sonuçlandırmak için {pendingCount} bekleyen dersi karara bağlayınız.</span>
+            </span>
+          )}
+
+          {isConcluded ? (
             <button
               onClick={() => updateAppStatusMutation.mutate('PENDING')}
               disabled={updateAppStatusMutation.isPending}
-              className="text-sm sm:text-base 3xl:text-lg font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white px-4 py-2.5 3xl:px-5 3xl:py-3 rounded-xl border border-slate-300 dark:border-slate-700 transition-colors"
+              className="h-10 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 px-4 rounded-lg border border-slate-300 dark:border-slate-700 transition-colors disabled:opacity-50"
             >
               Yeniden İncelemeye Al
             </button>
           ) : (
             <button
-              onClick={() => updateAppStatusMutation.mutate('CONCLUDED')}
-              disabled={updateAppStatusMutation.isPending}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base 3xl:text-lg px-5 py-2.5 3xl:px-6 3xl:py-3.5 rounded-xl transition-colors shadow-sm flex items-center gap-2"
+              onClick={() => {
+                if (hasPendingCourses) return;
+                updateAppStatusMutation.mutate('CONCLUDED');
+              }}
+              disabled={updateAppStatusMutation.isPending || hasPendingCourses}
+              className="h-10 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm px-5 rounded-lg transition-colors shadow-sm flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <CheckCircle2 className="w-4 h-4 3xl:w-5 3xl:h-5" />
-              <span>Kararları Kaydet (Sonuçlandır)</span>
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Başvuruyu Sonuçlandır</span>
             </button>
           )}
         </div>
       </div>
 
       {/* Modal: Yeni Ders Ekle */}
-      {isAddCourseModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto transition-colors">
+      {isAddCourseModalOpen && !isConcluded && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-xl w-full p-5 space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-              <h3 className="font-bold text-slate-900 dark:text-white text-lg">
-                Başvuruya Yeni Ders Ekle
+              <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                Yeni Ders Ekle
               </h3>
               <button
                 onClick={() => setIsAddCourseModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg"
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg"
               >
-                <X className="w-5 h-5" />
+                <X className="w-4 h-4" />
               </button>
             </div>
 
             {addCourseError && (
-              <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-sm flex items-center gap-2">
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-sm flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" />
                 <span>{addCourseError}</span>
               </div>
             )}
 
-            <form onSubmit={handleAddCourseSubmit} className="space-y-4 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <form onSubmit={handleAddCourseSubmit} className="space-y-3.5 text-sm">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Ders Kodu *
                   </label>
                   <input
@@ -740,12 +1107,12 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     placeholder="Örn: BM 201"
                     value={newCourseCode}
                     onChange={(e) => setNewCourseCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white font-mono text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Ders Adı *
                   </label>
                   <input
@@ -754,28 +1121,28 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     placeholder="Örn: Veri Yapıları"
                     value={newCourseName}
                     onChange={(e) => setNewCourseName(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Yarıyıl / Dönem *
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Dönem *
                   </label>
                   <input
                     type="text"
                     required
-                    placeholder="Örn: 1 veya Güz"
+                    placeholder="1"
                     value={newCourseSemester}
                     onChange={(e) => setNewCourseSemester(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     AKTS *
                   </label>
                   <input
@@ -785,18 +1152,18 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     required
                     value={newEcts}
                     onChange={(e) => setNewEcts(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm tabular-nums"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Harf Notu *
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Not *
                   </label>
                   <select
                     value={newGrade}
                     onChange={(e) => setNewGrade(e.target.value as Grade)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm font-semibold"
+                    className="w-full h-10 px-2.5 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm font-semibold"
                   >
                     {['AA', 'BA', 'BB', 'CB', 'CC', 'DC', 'DD', 'FD', 'FF', 'S', 'U', 'M', 'ET'].map((g) => (
                       <option key={g} value={g}>{g}</option>
@@ -805,14 +1172,15 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Ders Türü *
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Tür
                   </label>
                   <select
                     value={newCourseType}
-                    onChange={(e) => setNewCourseType(e.target.value as CourseType)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    onChange={(e) => setNewCourseType(e.target.value as CourseType | '')}
+                    className="w-full h-10 px-2.5 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
                   >
+                    <option value="">Otomatik</option>
                     <option value="MANDATORY">Zorunlu</option>
                     <option value="COMMON_MANDATORY">Ortak Zorunlu</option>
                     <option value="ELECTIVE">Seçmeli</option>
@@ -820,15 +1188,15 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                     Öğretim Dili
                   </label>
                   <select
                     value={newCourseLanguage}
                     onChange={(e) => setNewCourseLanguage(e.target.value as 'TURKISH' | 'ENGLISH')}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
                   >
                     <option value="TURKISH">Türkçe</option>
                     <option value="ENGLISH">İngilizce</option>
@@ -836,16 +1204,16 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Hedef Erciyes Karşılığı * ({activeApp.academicYear || 'Aktif'})
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Hedef Erciyes * ({activeApp.academicYear || 'Aktif'})
                   </label>
                   <select
                     required
                     value={newTargetCourseCode}
                     onChange={(e) => setNewTargetCourseCode(e.target.value)}
-                    className="w-full px-3.5 py-2.5 border border-slate-300 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
+                    className="w-full h-10 px-3 border border-slate-300 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-950 text-slate-900 dark:text-white text-sm"
                   >
-                    <option value="">-- Hedef Ders Seçiniz * --</option>
+                    <option value="">-- Hedef Ders Seçiniz --</option>
                     {erciyesCourses.map((ec) => (
                       <option key={ec.courseCode} value={ec.courseCode}>
                         {ec.courseCode} - {ec.courseName} ({ec.ects} AKTS)
@@ -856,10 +1224,10 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Onaylı Ders İçeriği (PDF) *
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  İçerik PDF *
                 </label>
-                <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-xl p-5 text-center">
+                <div className="border border-dashed border-slate-300 dark:border-slate-700 rounded-lg p-4 text-center">
                   <input
                     type="file"
                     accept="application/pdf"
@@ -873,34 +1241,34 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     id="new-course-pdf-input"
                   />
                   <label htmlFor="new-course-pdf-input" className="cursor-pointer block">
-                    <UploadCloud className="w-7 h-7 text-slate-400 mx-auto mb-1.5" />
+                    <UploadCloud className="w-6 h-6 text-slate-400 mx-auto mb-1" />
                     {newCourseFile ? (
-                      <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                         {newCourseFile.name} ({(newCourseFile.size / 1024 / 1024).toFixed(2)} MB)
                       </span>
                     ) : (
                       <span className="text-sm text-slate-500 dark:text-slate-400">
-                        PDF dosyası seçmek için tıklayınız
+                        PDF seçmek için tıklayınız
                       </span>
                     )}
                   </label>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setIsAddCourseModalOpen(false)}
-                  className="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="h-9 px-4 rounded-lg text-sm font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   İptal
                 </button>
                 <button
                   type="submit"
                   disabled={addCourseMutation.isPending}
-                  className="bg-brand-600 hover:bg-brand-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm transition-colors shadow-sm disabled:opacity-50"
+                  className="h-9 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 rounded-lg text-sm shadow-sm disabled:opacity-50"
                 >
-                  {addCourseMutation.isPending ? 'Ekleniyor...' : 'Dersi Kaydet'}
+                  {addCourseMutation.isPending ? 'Ekleniyor...' : 'Kaydet'}
                 </button>
               </div>
             </form>
@@ -910,32 +1278,30 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
 
       {/* Modal: Benzerlik Analizi Raporu */}
       {similarityModalData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-5xl w-full p-6 sm:p-8 space-y-6 max-h-[92vh] overflow-y-auto transition-colors">
-            {/* Modal Top Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-              <div>
-                <div className="flex items-center gap-2.5 flex-wrap">
-                  <h3 className="font-extrabold text-slate-900 dark:text-white text-xl">
-                    Ders Muafiyet & İçerik Benzerlik Raporu
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 max-w-5xl w-full p-5 sm:p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+            {/* Top Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-bold text-slate-900 dark:text-white text-lg">
+                    Benzerlik Raporu
                   </h3>
-                  <span className="text-xs font-bold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 px-3 py-1 rounded-full">
-                    {similarityModalData.results.length} Aday Eşleşme
+                  <span className="text-xs font-semibold bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 px-2.5 py-0.5 rounded-full tabular-nums">
+                    {similarityModalData.results.length} Aday
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 mt-1.5 flex-wrap">
-                  <span className="font-semibold text-slate-400">Kaynak Ders:</span>
-                  <span className="font-mono font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg text-xs">
+                <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300 flex-wrap">
+                  <span className="font-mono font-semibold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded text-xs">
                     {similarityModalData.courseCode}
                   </span>
-                  <span className="font-bold text-slate-900 dark:text-white">
+                  <span className="font-semibold text-slate-900 dark:text-white">
                     {similarityModalData.courseName}
                   </span>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2.5 self-start sm:self-auto">
-                {/* Re-run Model Button */}
+              <div className="flex items-center gap-2 self-start sm:self-auto">
                 <button
                   onClick={() =>
                     evaluateSimilarityMutation.mutate({
@@ -944,62 +1310,61 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     })
                   }
                   disabled={evaluateSimilarityMutation.isPending}
-                  className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-600 dark:text-slate-400 hover:text-purple-700 dark:hover:text-purple-300 border border-slate-200 dark:border-slate-700 transition-colors shadow-2xs disabled:opacity-50"
-                  title="Veritabanındaki rapordan bağımsız olarak yapay zeka modelini sıfırdan tekrar çalıştırır"
+                  className="h-9 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-700 dark:text-slate-300 hover:text-purple-700 dark:hover:text-purple-300 border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
                 >
                   <Sparkles
-                    className={`w-3.5 h-3.5 text-slate-400 ${
+                    className={`w-3.5 h-3.5 ${
                       evaluateSimilarityMutation.isPending && isForcingModel ? 'animate-spin text-purple-600' : ''
                     }`}
                   />
                   <span>
-                    {evaluateSimilarityMutation.isPending && isForcingModel ? 'Model Çalışıyor...' : 'Yine de Modeli Çalıştır'}
+                    {evaluateSimilarityMutation.isPending && isForcingModel ? 'Çalışıyor...' : 'Modeli Çalıştır'}
                   </span>
                 </button>
 
                 <button
                   onClick={() => setSimilarityModalData(null)}
-                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
             </div>
 
-            {/* Candidate Selector Tabs (Row tabs if > 1 result) */}
+            {/* Candidate Selector Tabs */}
             {similarityModalData.results.length > 1 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button
                   onClick={() => setCandidateFilter('ALL')}
-                  className={`text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-all whitespace-nowrap ${
+                  className={`h-8 text-xs sm:text-sm font-semibold px-3 rounded-lg transition-colors whitespace-nowrap ${
                     candidateFilter === 'ALL'
-                      ? 'bg-brand-600 text-white shadow-xs'
-                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-brand-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Tüm Adaylar ({similarityModalData.results.length})
+                  Tümü ({similarityModalData.results.length})
                 </button>
                 {similarityModalData.results.map((r, i) => (
                   <button
                     key={i}
                     onClick={() => setCandidateFilter(i)}
-                    className={`text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-all flex items-center gap-2 whitespace-nowrap ${
+                    className={`h-8 text-xs sm:text-sm font-semibold px-3 rounded-lg transition-colors flex items-center gap-2 whitespace-nowrap tabular-nums ${
                       candidateFilter === i
-                        ? 'bg-brand-600 text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                        ? 'bg-brand-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <span>{i + 1}. Aday: {r.targetCourseCode || 'Hedef'}</span>
+                    <span>{r.targetCourseCode || `Aday ${i + 1}`}</span>
                     <span className="font-mono text-xs opacity-90">%{r.llmSimilarityPercent?.toFixed(0)}</span>
                   </button>
                 ))}
               </div>
             )}
 
-            {/* Empty state */}
+            {/* Empty or Reports */}
             {similarityModalData.results.length === 0 ? (
-              <div className="py-12 text-center text-slate-400 dark:text-slate-500 space-y-3">
-                <p className="text-base font-semibold">Bu ders için henüz bir muafiyet raporu bulunamadı.</p>
+              <div className="py-10 text-center text-slate-500 dark:text-slate-400 space-y-3">
+                <p className="text-sm font-medium">Bu ders için kayıtlı rapor yok.</p>
                 <button
                   onClick={() =>
                     evaluateSimilarityMutation.mutate({
@@ -1007,14 +1372,13 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                       forceReevaluate: true,
                     })
                   }
-                  className="bg-brand-600 hover:bg-brand-700 text-white font-bold px-5 py-2.5 rounded-xl text-sm shadow-sm"
+                  className="h-9 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 rounded-lg text-sm shadow-sm"
                 >
-                  LLM Benzerlik Analizi Başlat
+                  Benzerlik Analizi Başlat
                 </button>
               </div>
             ) : (
-              /* Reports rendered row by row */
-              <div className="space-y-6">
+              <div className="space-y-4">
                 {similarityModalData.results
                   .map((res, originalIndex) => ({ res, originalIndex }))
                   .filter(({ originalIndex }) => candidateFilter === 'ALL' || candidateFilter === originalIndex)
@@ -1028,135 +1392,121 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     return (
                       <div
                         key={originalIndex}
-                        className="rounded-3xl border-2 border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-850 p-5 sm:p-6 space-y-5 shadow-xs transition-colors"
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 space-y-4"
                       >
-                        {/* Row Header Bar */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-200/80 dark:border-slate-800">
-                          <div className="flex items-center gap-3 flex-wrap">
-                            <span className="text-xs font-black uppercase tracking-wider bg-brand-600 text-white px-3 py-1 rounded-xl shadow-xs">
+                        {/* Row Header */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-200/80 dark:border-slate-700/80">
+                          <div className="flex items-center gap-2.5 flex-wrap">
+                            <span className="text-xs font-bold uppercase tracking-wider bg-brand-600 text-white px-2.5 py-0.5 rounded-md">
                               {similarityModalData.results.length > 1
-                                ? `${originalIndex + 1}. Aday Karşılık`
-                                : 'Hedef Ders Eşleşmesi'}
+                                ? `${originalIndex + 1}. Aday`
+                                : 'Eşleşme'}
                             </span>
-                            <span className="font-mono text-base font-extrabold text-slate-900 dark:text-white bg-white dark:bg-slate-900 px-3 py-1 rounded-xl border border-slate-200 dark:border-slate-700 shadow-2xs">
+                            <span className="font-mono text-sm font-bold text-slate-900 dark:text-white bg-white dark:bg-slate-900 px-2.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
                               {res.targetCourseCode || '—'}
                             </span>
-                            <span className="font-bold text-slate-900 dark:text-white text-base sm:text-lg">
+                            <span className="font-semibold text-slate-900 dark:text-white text-sm sm:text-base">
                               {res.targetCourseName || similarityModalData.targetCourseName}
                             </span>
                           </div>
 
-                          {/* Quick Action: Assign as Target Course */}
-                          <div className="flex items-center gap-2">
+                          <div>
                             {res.targetCourseCode && !isAlreadyTarget ? (
                               <button
+                                disabled={isConcluded || updateTargetCourseMutation.isPending}
                                 onClick={() => {
-                                  updateCourseMutation.mutate({
+                                  if (isConcluded || !res.targetCourseCode) return;
+                                  updateTargetCourseMutation.mutate({
                                     courseId: similarityModalData.courseId,
                                     newTargetCourseCode: res.targetCourseCode,
                                   });
-                                  showFeedback(`Hedef ders ${res.targetCourseCode} olarak atandı.`);
                                 }}
-                                className="text-xs sm:text-sm font-bold bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 px-3.5 py-1.5 rounded-xl transition-all flex items-center gap-1.5 shadow-2xs"
-                                title="Bu adayı öğrencinin hedef Erciyes karşılığı olarak seç"
+                                className="h-8 text-xs sm:text-sm font-semibold bg-white dark:bg-slate-900 hover:bg-brand-50 dark:hover:bg-brand-950 text-brand-700 dark:text-brand-300 border border-brand-200 dark:border-brand-800 px-3 rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                               >
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Bu Dersi Hedef Olarak Ata</span>
+                                <span>Hedef Olarak Ata</span>
                               </button>
-                            ) : (
-                              <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-xl flex items-center gap-1.5">
+                            ) : isAlreadyTarget ? (
+                              <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 px-2.5 py-1 rounded-md inline-flex items-center gap-1">
                                 <Check className="w-3.5 h-3.5" />
-                                <span>Mevcut Hedef Ders</span>
+                                <span>Mevcut Hedef</span>
                               </span>
-                            )}
+                            ) : null}
                           </div>
                         </div>
 
-                        {/* Row Content: 3-column horizontal row layout */}
-                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-                          {/* 1. Scores Column (lg:col-span-4) */}
-                          <div className="lg:col-span-4 flex flex-col justify-between gap-3 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800">
-                            <div className="space-y-3">
-                              {/* LLM Semantic Score */}
-                              <div className="p-3.5 rounded-xl bg-gradient-to-br from-indigo-50/80 to-blue-50/40 dark:from-indigo-950/60 dark:to-blue-950/40 border border-indigo-100 dark:border-indigo-800/70">
-                                <div className="flex items-center justify-between text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                                  <span>İçerik Semantik Benzerliği</span>
-                                  <span className="text-2xl font-black text-indigo-900 dark:text-indigo-200">
+                        {/* 3-column body */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+                          {/* Scores */}
+                          <div className="lg:col-span-4 flex flex-col justify-between gap-3 p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                            <div className="space-y-2.5">
+                              <div className="p-3 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/50 border border-indigo-100 dark:border-indigo-800/70">
+                                <div className="flex items-center justify-between text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                                  <span>Semantik Benzerlik</span>
+                                  <span className="text-xl font-bold text-indigo-900 dark:text-indigo-100 tabular-nums">
                                     %{res.llmSimilarityPercent?.toFixed(1) || '0.0'}
                                   </span>
                                 </div>
-                                <div className="w-full bg-indigo-200/50 dark:bg-slate-800 rounded-full h-2 mt-2 overflow-hidden">
+                                <div className="w-full bg-indigo-200/60 dark:bg-slate-800 rounded-full h-1.5 mt-2 overflow-hidden">
                                   <div
-                                    className="bg-indigo-600 h-2 rounded-full transition-all duration-500"
+                                    className="bg-indigo-600 h-1.5 rounded-full"
                                     style={{ width: `${Math.min(100, res.llmSimilarityPercent || 0)}%` }}
                                   />
                                 </div>
                               </div>
 
-                              {/* Vector Cosine Score */}
-                              <div className="p-3.5 rounded-xl bg-gradient-to-br from-teal-50/80 to-emerald-50/40 dark:from-teal-950/60 dark:to-emerald-950/40 border border-teal-100 dark:border-teal-800/70">
-                                <div className="flex items-center justify-between text-xs font-bold text-teal-800 dark:text-teal-300">
+                              <div className="p-3 rounded-lg bg-teal-50/70 dark:bg-teal-950/50 border border-teal-100 dark:border-teal-800/70">
+                                <div className="flex items-center justify-between text-xs font-semibold text-teal-800 dark:text-teal-300">
                                   <span>Vektörel Benzerlik</span>
-                                  <span className="text-2xl font-black text-teal-900 dark:text-teal-200">
+                                  <span className="text-xl font-bold text-teal-900 dark:text-teal-100 tabular-nums">
                                     %{res.vectorSimilarityPercent?.toFixed(1) || '0.0'}
                                   </span>
                                 </div>
-                                <div className="w-full bg-teal-200/50 dark:bg-slate-800 rounded-full h-2 mt-2 overflow-hidden">
+                                <div className="w-full bg-teal-200/60 dark:bg-slate-800 rounded-full h-1.5 mt-2 overflow-hidden">
                                   <div
-                                    className="bg-teal-600 h-2 rounded-full transition-all duration-500"
+                                    className="bg-teal-600 h-1.5 rounded-full"
                                     style={{ width: `${Math.min(100, res.vectorSimilarityPercent || 0)}%` }}
                                   />
                                 </div>
                               </div>
                             </div>
 
-                            {/* Match Evaluation Pill */}
                             <div
-                              className={`p-2.5 rounded-xl text-xs font-bold flex items-center justify-center text-center ${
+                              className={`p-2 rounded-lg text-xs font-semibold text-center ${
                                 (res.llmSimilarityPercent || 0) >= 70
-                                  ? 'bg-emerald-100/90 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
                                   : (res.llmSimilarityPercent || 0) >= 50
-                                  ? 'bg-amber-100/90 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
-                                  : 'bg-rose-100/90 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                  ? 'bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
+                                  : 'bg-rose-50 dark:bg-rose-950 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
                               }`}
                             >
                               {(res.llmSimilarityPercent || 0) >= 70
-                                ? '✓ Yüksek Uyum (Muafiyet Tavsiye Edilir)'
+                                ? '✓ Yüksek Uyum'
                                 : (res.llmSimilarityPercent || 0) >= 50
-                                ? '⚠ Kısmi Uyum (Komisyon İncelemesi Gerekli)'
-                                : '✗ Düşük Uyum (Muafiyet Önerilmez)'}
+                                ? '⚠ Kısmi Uyum'
+                                : '✗ Düşük Uyum'}
                             </div>
                           </div>
 
-                          {/* 2. Eksik Konular Column (lg:col-span-4) */}
-                          <div className="lg:col-span-4 p-4 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/70 flex flex-col justify-between">
-                            <div>
-                              <span className="font-extrabold text-amber-900 dark:text-amber-300 text-xs uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                                <span>Eksik Konular & Kazanımlar</span>
-                              </span>
-                              <div className="text-xs sm:text-sm text-amber-950 dark:text-amber-200 leading-relaxed max-h-56 overflow-y-auto pr-1 whitespace-pre-line">
-                                {res.missingTopics || 'Hedef ders ile kaynak ders arasında belirgin bir konu eksiği bulunamadı.'}
-                              </div>
-                            </div>
-                            <div className="text-[11px] text-amber-700/80 dark:text-amber-400/70 pt-2 border-t border-amber-200/60 dark:border-amber-900/50 mt-2">
-                              Müfredat kazanım farkı özeti
+                          {/* Missing Topics */}
+                          <div className="lg:col-span-4 p-3.5 rounded-lg bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/70 flex flex-col">
+                            <span className="font-bold text-amber-900 dark:text-amber-300 text-xs uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                              <span>Eksik Konular</span>
+                            </span>
+                            <div className="text-sm text-amber-950 dark:text-amber-200 leading-relaxed max-h-56 overflow-y-auto pr-1 whitespace-pre-line">
+                              {res.missingTopics || 'Eksik konu belirtilmedi.'}
                             </div>
                           </div>
 
-                          {/* 3. Detailed Report Column (lg:col-span-4) */}
-                          <div className="lg:col-span-4 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 flex flex-col justify-between">
-                            <div>
-                              <span className="font-extrabold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                                <FileText className="w-4 h-4 text-slate-500" />
-                                <span>Ayrıntılı Değerlendirme Raporu</span>
-                              </span>
-                              <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-h-56 overflow-y-auto pr-1 whitespace-pre-line font-sans">
-                                {res.llmReport || 'Ayrıntılı rapor verisi bulunamadı.'}
-                              </div>
-                            </div>
-                            <div className="text-[11px] text-slate-400 dark:text-slate-500 pt-2 border-t border-slate-100 dark:border-slate-800 mt-2">
-                              Llama 3.1 LLM karşılaştırma çıktısı
+                          {/* LLM Report */}
+                          <div className="lg:col-span-4 p-3.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col">
+                            <span className="font-bold text-slate-800 dark:text-slate-200 text-xs uppercase tracking-wider flex items-center gap-1.5 mb-2">
+                              <FileText className="w-3.5 h-3.5 text-slate-500" />
+                              <span>Değerlendirme Raporu</span>
+                            </span>
+                            <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed max-h-56 overflow-y-auto pr-1 whitespace-pre-line">
+                              {res.llmReport || 'Rapor bulunamadı.'}
                             </div>
                           </div>
                         </div>
@@ -1166,11 +1516,10 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
               </div>
             )}
 
-            {/* Modal Bottom Bar */}
             <div className="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
                 onClick={() => setSimilarityModalData(null)}
-                className="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold px-6 py-2.5 rounded-xl text-sm transition-colors"
+                className="h-9 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold px-5 rounded-lg text-sm"
               >
                 Kapat
               </button>

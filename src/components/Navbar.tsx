@@ -36,63 +36,54 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const navLinkClasses = (active: boolean) =>
-    `flex items-center gap-2.5 px-4 py-2.5 lg:px-5 lg:py-3 rounded-xl text-base lg:text-lg 2xl:text-xl font-bold transition-all ${
+    `flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
       active
-        ? 'bg-brand-50 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 shadow-sm border border-brand-200 dark:border-brand-800'
+        ? 'bg-brand-50 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200 dark:ring-brand-800'
         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
     }`;
 
   return (
-    <header className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 sticky top-0 z-40 shadow-sm transition-colors duration-200">
-      <div className="w-full px-4 sm:px-8 lg:px-10 2xl:px-12">
-        <div className="flex items-center justify-between h-20 lg:h-24">
+    <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/90 sticky top-0 z-40 transition-colors duration-150">
+      <div className="w-full max-w-[88rem] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 gap-4">
           {/* Logo & System Title */}
-          <div 
+          <button
+            type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-3.5 lg:gap-4 cursor-pointer group"
+            className="flex items-center gap-3 text-left group flex-shrink-0"
           >
-            <div className="w-13 h-13 lg:w-15 lg:h-15 2xl:w-16 2xl:h-16 rounded-2xl bg-brand-600 flex items-center justify-center text-white shadow-sm group-hover:bg-brand-700 transition-colors p-2.5">
-              <GraduationCap className="w-8 h-8 lg:w-9 lg:h-9" />
+            <div className="w-9 h-9 rounded-lg bg-brand-600 group-hover:bg-brand-700 flex items-center justify-center text-white shadow-sm transition-colors">
+              <GraduationCap className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-extrabold text-slate-900 dark:text-white text-xl lg:text-2xl 2xl:text-3xl tracking-tight leading-tight">
-                  İntibak & Muafiyet
-                </span>
+            <div className="leading-tight">
+              <div className="font-bold text-slate-900 dark:text-white text-base tracking-tight">
+                İntibak & Muafiyet
               </div>
-              <p className="text-base lg:text-lg text-slate-500 dark:text-slate-400 font-medium">
-                Erciyes Üniversitesi Bilgisayar Mühendisliği
-              </p>
+              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:block">
+                ERÜ Bilgisayar Mühendisliği
+              </div>
             </div>
-          </div>
+          </button>
 
           {/* Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-2.5">
-            <NavLink
-              to="/"
-              className={() => navLinkClasses(isCurrent('/'))}
-            >
-              <FileCheck2 className="w-5 h-5 lg:w-6 lg:h-6 text-brand-600 dark:text-brand-400" />
-              <span>Öğrenci Başvurusu</span>
+          <nav className="hidden lg:flex items-center gap-1.5">
+            <NavLink to="/" className={() => navLinkClasses(isCurrent('/'))}>
+              <FileCheck2 className="w-4 h-4" />
+              <span>Başvuru</span>
             </NavLink>
 
-            <NavLink
-              to="/sorgula"
-              className={() => navLinkClasses(isCurrent('/sorgula'))}
-            >
-              <Search className="w-5 h-5 lg:w-6 lg:h-6 text-slate-500 dark:text-slate-400" />
-              <span>Başvuru Sorgula</span>
+            <NavLink to="/sorgula" className={() => navLinkClasses(isCurrent('/sorgula'))}>
+              <Search className="w-4 h-4" />
+              <span>Sorgula</span>
             </NavLink>
 
-            <NavLink
-              to="/katalog"
-              className={() => navLinkClasses(isCurrent('/katalog'))}
-            >
-              <BookOpen className="w-5 h-5 lg:w-6 lg:h-6 text-slate-500 dark:text-slate-400" />
+            <NavLink to="/katalog" className={() => navLinkClasses(isCurrent('/katalog'))}>
+              <BookOpen className="w-4 h-4" />
               <span>Ders Kataloğu</span>
             </NavLink>
 
             <button
+              type="button"
               onClick={() => {
                 if (isCommitteeLoggedIn) {
                   navigate('/komisyon');
@@ -100,95 +91,93 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onOpenLoginModal();
                 }
               }}
-              className={`flex items-center gap-2.5 px-4 py-2.5 lg:px-5 lg:py-3 rounded-xl text-base lg:text-lg 2xl:text-xl font-bold transition-all ${
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
                 isCurrent('/komisyon')
                   ? 'bg-brand-600 text-white shadow-sm'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
-              <ShieldCheck className="w-5 h-5 lg:w-6 lg:h-6" />
-              <span>Komisyon Paneli</span>
+              <ShieldCheck className="w-4 h-4" />
+              <span>Komisyon</span>
               {isCommitteeLoggedIn && (
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white dark:ring-slate-900"></span>
+                <span className="w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-white/80 dark:ring-slate-900" />
               )}
             </button>
           </nav>
 
-          {/* Right actions: Dark Mode toggle & Committee Member Auth Status */}
-          <div className="flex items-center gap-3.5 lg:gap-4">
-            {/* Dark Mode Toggle */}
+          {/* Right actions */}
+          <div className="flex items-center gap-2.5 flex-shrink-0">
             <button
+              type="button"
               onClick={onToggleDarkMode}
-              title={isDarkMode ? 'Açık Moda Geç' : 'Karanlık Moda Geç'}
-              className="flex items-center gap-2 px-3.5 py-2.5 lg:px-4 lg:py-3 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 transition-all font-semibold text-base lg:text-lg shadow-sm"
+              title={isDarkMode ? 'Açık Mod' : 'Karanlık Mod'}
+              aria-label={isDarkMode ? 'Açık Mod' : 'Karanlık Mod'}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors"
             >
               {isDarkMode ? (
-                <>
-                  <Sun className="w-5 h-5 lg:w-6 lg:h-6 text-amber-400" />
-                  <span className="hidden sm:inline">Açık Mod</span>
-                </>
+                <Sun className="w-4 h-4 text-amber-400" />
               ) : (
-                <>
-                  <Moon className="w-5 h-5 lg:w-6 lg:h-6 text-slate-600" />
-                  <span className="hidden sm:inline">Karanlık Mod</span>
-                </>
+                <Moon className="w-4 h-4 text-slate-600" />
               )}
             </button>
 
             {isCommitteeLoggedIn ? (
-              <div className="flex items-center gap-2.5 pl-3 border-l border-slate-200 dark:border-slate-700">
-                <div className="flex items-center gap-2 text-base lg:text-lg text-slate-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-4 py-2 lg:py-2.5 rounded-xl font-bold">
-                  <UserCheck className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Komisyon Üyesi</span>
-                </div>
+              <div className="flex items-center gap-1.5 pl-2.5 border-l border-slate-200 dark:border-slate-800">
+                <span className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3 py-1.5 rounded-lg font-semibold">
+                  <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="hidden sm:inline">Komisyon</span>
+                </span>
                 <button
+                  type="button"
                   onClick={() => {
                     setIsCommitteeLoggedIn(false);
                     localStorage.removeItem('committee_auth');
                     if (isCurrent('/komisyon')) navigate('/');
                   }}
                   title="Çıkış Yap"
-                  className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                 >
-                  <LogOut className="w-5 h-5" />
+                  <LogOut className="w-4 h-4" />
                 </button>
               </div>
             ) : (
               <button
+                type="button"
                 onClick={onOpenLoginModal}
-                className="text-base bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold px-4 py-2.5 rounded-xl transition-colors border border-slate-300 dark:border-slate-700 flex items-center gap-2 shadow-sm"
+                className="text-sm bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold px-3.5 py-2 rounded-lg transition-colors border border-slate-200 dark:border-slate-700 flex items-center gap-2"
               >
-                <ShieldCheck className="w-5 h-5 text-slate-500 dark:text-slate-400" />
-                <span>Komisyon Girişi</span>
+                <ShieldCheck className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+                <span className="hidden sm:inline">Komisyon Girişi</span>
               </button>
             )}
           </div>
         </div>
 
         {/* Mobile Navigation bar */}
-        <div className="lg:hidden flex items-center justify-around py-3 border-t border-slate-100 dark:border-slate-800">
+        <div className="lg:hidden flex items-center justify-around py-2 border-t border-slate-100 dark:border-slate-800">
           <NavLink
             to="/"
-            className={() => `flex flex-col items-center gap-1.5 text-sm font-semibold py-1 px-3 rounded-lg ${isCurrent('/') ? 'text-brand-600 dark:text-brand-400' : 'text-slate-600 dark:text-slate-400'}`}
+            className={() => `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg ${isCurrent('/') ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50' : 'text-slate-600 dark:text-slate-400'}`}
           >
-            <FileCheck2 className="w-5 h-5" />
+            <FileCheck2 className="w-4 h-4" />
             <span>Başvuru</span>
           </NavLink>
           <NavLink
             to="/sorgula"
-            className={() => `flex flex-col items-center gap-1.5 text-sm font-semibold py-1 px-3 rounded-lg ${isCurrent('/sorgula') ? 'text-brand-600 dark:text-brand-400' : 'text-slate-600 dark:text-slate-400'}`}
+            className={() => `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg ${isCurrent('/sorgula') ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50' : 'text-slate-600 dark:text-slate-400'}`}
           >
-            <Search className="w-5 h-5" />
+            <Search className="w-4 h-4" />
             <span>Sorgula</span>
           </NavLink>
           <NavLink
             to="/katalog"
-            className={() => `flex flex-col items-center gap-1.5 text-sm font-semibold py-1 px-3 rounded-lg ${isCurrent('/katalog') ? 'text-brand-600 dark:text-brand-400' : 'text-slate-600 dark:text-slate-400'}`}
+            className={() => `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg ${isCurrent('/katalog') ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50' : 'text-slate-600 dark:text-slate-400'}`}
           >
-            <BookOpen className="w-5 h-5" />
+            <BookOpen className="w-4 h-4" />
             <span>Katalog</span>
           </NavLink>
           <button
+            type="button"
             onClick={() => {
               if (isCommitteeLoggedIn) {
                 navigate('/komisyon');
@@ -196,9 +185,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onOpenLoginModal();
               }
             }}
-            className={`flex flex-col items-center gap-1.5 text-sm font-semibold py-1 px-3 rounded-lg ${isCurrent('/komisyon') ? 'text-brand-600 dark:text-brand-400' : 'text-slate-600 dark:text-slate-400'}`}
+            className={`flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg ${isCurrent('/komisyon') ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50' : 'text-slate-600 dark:text-slate-400'}`}
           >
-            <ShieldCheck className="w-5 h-5" />
+            <ShieldCheck className="w-4 h-4" />
             <span>Komisyon</span>
           </button>
         </div>

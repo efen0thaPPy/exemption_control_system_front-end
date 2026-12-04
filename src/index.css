@@ -4,55 +4,38 @@
 
 @layer base {
   html {
-    font-size: 16px;
-  }
-  @media (min-width: 1024px) {
-    html {
-      font-size: 20px;
-    }
-  }
-  @media (min-width: 1400px) {
-    html {
-      font-size: 24px;
-    }
-  }
-  @media (min-width: 1750px) {
-    html {
-      font-size: 27px;
-    }
+    font-size: clamp(16px, min(1vw, 1.72vh), 34px);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
-  html, body, #root {
+  html,
+  body,
+  #root {
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     flex: 1;
   }
+
   body {
-    @apply bg-slate-50 text-slate-900 antialiased font-sans transition-colors duration-200 text-slate-800 dark:text-slate-100;
-  }
-  html.dark body {
-    @apply bg-slate-950 text-slate-100;
+    @apply bg-slate-50 text-slate-800 font-sans text-base leading-normal transition-colors duration-150 dark:bg-slate-950 dark:text-slate-100;
   }
 }
 
-/* Custom scrollbars */
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
-}
-
-.dark ::-webkit-scrollbar-track {
-  background: #0f172a;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
   background: #cbd5e1;
-  border-radius: 6px;
+  border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {

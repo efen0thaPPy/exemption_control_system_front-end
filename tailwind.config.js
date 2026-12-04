@@ -7,10 +7,9 @@ export default {
   ],
   theme: {
     extend: {
-      screens: {
-        '2xl': '1366px',
-        '3xl': '1500px', // Guarantees 1920x1080 (which has viewport ~1536px-1903px) triggers 3xl
-        '4xl': '1800px',
+      fontFamily: {
+        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
       },
       colors: {
         brand: {
@@ -25,8 +24,8 @@ export default {
           800: '#184167',
           900: '#183856',
           950: '#102439',
-        }
-      }
+        },
+      },
     },
   },
   plugins: [],

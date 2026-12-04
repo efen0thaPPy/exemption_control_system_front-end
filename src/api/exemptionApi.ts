@@ -11,42 +11,75 @@ import type {
   SelectedCourseRequestDto,
   SelectedCourseResponse,
   SimpleApplicationResponseDto,
+  TargetCourseUpdateResponseDto,
   TranscriptDto,
   TransferType,
   ValidateResponseDto,
 } from '../types';
 
+export interface GetErciyesCoursesParams {
+  transferType: TransferType;
+  academicYear?: string;
+  isGraduated?: boolean | null;
+  isAssociated?: boolean | null;
+}
+
 export const exemptionApi = {
   /**
+   * Fetch all available curriculum academic years from backend
+   * GET /api/erciyes/academic-years
+   */
+  async getAcademicYears(): Promise<string[]> {
+    const response = await apiClient.get<string[]>('/api/erciyes/academic-years');
+    return Array.isArray(response.data) ? response.data : [];
+  },
+
+  /**
    * Fetch active / maximum academic year from backend
+   * GET /api/erciyes/academic-years/max-academic-year
    */
   async getMaxAcademicYear(): Promise<string> {
-    const response = await apiClient.get<string>('/api/erciyes/academic-years');
+    const response = await apiClient.get<string>('/api/erciyes/academic-years/max-academic-year');
     return response.data;
   },
 
   /**
-   * Fetch Erciyes courses for a specific academic year
+   * Fetch all Erciyes courses for a specific academic year
+   * GET /api/erciyes/courses/{academicYear}
    */
   async getCoursesByAcademicYear(academicYear: string): Promise<ErciyesCourseResponseDto[]> {
     const response = await apiClient.get<ErciyesCourseResponseDto[]>(
-      `/api/erciyes/academic-years/${encodeURIComponent(academicYear.trim())}`
+      `/api/erciyes/courses/${encodeURIComponent(academicYear.trim())}`
     );
     return response.data;
   },
 
   /**
-   * Get available Erciyes courses for a given transfer type
+   * Get available Erciyes courses filtered by transferType and optional academicYear / isGraduated / isAssociated
+   * GET /api/erciyes/courses
    */
-  async getErciyesCourses(transferType: TransferType): Promise<ErciyesCourseResponseDto[]> {
+  async getErciyesCourses(params: GetErciyesCoursesParams): Promise<ErciyesCourseResponseDto[]> {
+    const queryParams: Record<string, string | boolean> = {
+      transferType: params.transferType,
+    };
+    if (params.academicYear) {
+      queryParams.academicYear = params.academicYear.trim();
+    }
+    if (typeof params.isGraduated === 'boolean') {
+      queryParams.isGraduated = params.isGraduated;
+    }
+    if (typeof params.isAssociated === 'boolean') {
+      queryParams.isAssociated = params.isAssociated;
+    }
     const response = await apiClient.get<ErciyesCourseResponseDto[]>('/api/erciyes/courses', {
-      params: { transferType },
+      params: queryParams,
     });
     return response.data;
   },
 
   /**
    * Pre-validate complete student application before final submission
+   * POST /api/applications/validations
    */
   async validateApplication(
     dto: ApplicationRequestDto,
@@ -79,6 +112,7 @@ export const exemptionApi = {
 
   /**
    * Submit complete student application with transcript and course syllabus PDFs
+   * POST /api/applications/submissions
    */
   async submitApplication(
     dto: ApplicationRequestDto,
@@ -111,6 +145,7 @@ export const exemptionApi = {
 
   /**
    * List all applications with optional status filter
+   * GET /api/applications
    */
   async getApplications(status?: ApplicationStatus): Promise<SimpleApplicationResponseDto[]> {
     const params: Record<string, string> = {};
@@ -125,6 +160,7 @@ export const exemptionApi = {
 
   /**
    * Get application details by tracking code
+   * GET /api/applications/{trackingCode}
    */
   async getApplication(trackingCode: string): Promise<ApplicationResponseDto> {
     const response = await apiClient.get<ApplicationResponseDto>(
@@ -134,14 +170,15 @@ export const exemptionApi = {
   },
 
   /**
-   * Manage / update overall application status (e.g. PENDING -> CONCLUDED)
+   * Manage / update overall application status (PENDING <-> CONCLUDED)
+   * PATCH /api/applications/{trackingCode}/status?applicationStatus=...
    */
   async updateApplicationStatus(
     trackingCode: string,
     applicationStatus: ApplicationStatus
   ): Promise<ApplicationResponseDto> {
-    const response = await apiClient.put<ApplicationResponseDto>(
-      `/api/applications/${encodeURIComponent(trackingCode.trim())}`,
+    const response = await apiClient.patch<ApplicationResponseDto>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/status`,
       null,
       {
         params: { applicationStatus },
@@ -151,31 +188,56 @@ export const exemptionApi = {
   },
 
   /**
-   * Manage / update specific selected course status or target course
+   * Change application curriculum academic year
+   * PUT /api/applications/{trackingCode}/academic-year?academicYear=...
    */
-  async updateCourseStatus(
+  async updateAcademicYear(
     trackingCode: string,
-    courseId: number,
-    params?: {
-      newTargetCourseCode?: string;
-      newCourseCode?: string;
-      exemptionStatus?: ExemptionStatus;
-    }
-  ): Promise<SelectedCourseResponse> {
-    const queryParams: Record<string, string | undefined> = {};
-    const targetCode = params?.newTargetCourseCode || params?.newCourseCode;
-    if (targetCode) {
-      queryParams.newTargetCourseCode = targetCode;
-    }
-    if (params?.exemptionStatus) {
-      queryParams.exemptionStatus = params.exemptionStatus;
-    }
-
-    const response = await apiClient.put<SelectedCourseResponse>(
-      `/api/applications/${encodeURIComponent(trackingCode.trim())}/courses/${courseId}`,
+    academicYear: string
+  ): Promise<ApplicationResponseDto> {
+    const response = await apiClient.put<ApplicationResponseDto>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/academic-year`,
       null,
       {
-        params: queryParams,
+        params: { academicYear: academicYear.trim() },
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Update target Erciyes course code for a selected course
+   * PATCH /api/applications/{trackingCode}/courses/{courseId}/target-course-code?newTargetCourseCode=...
+   */
+  async updateCourseTargetCode(
+    trackingCode: string,
+    courseId: number,
+    newTargetCourseCode: string
+  ): Promise<TargetCourseUpdateResponseDto> {
+    const response = await apiClient.patch<TargetCourseUpdateResponseDto>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/courses/${courseId}/target-course-code`,
+      null,
+      {
+        params: { newTargetCourseCode },
+      }
+    );
+    return response.data;
+  },
+
+  /**
+   * Update exemption decision status for a selected course
+   * PATCH /api/applications/{trackingCode}/courses/{courseId}/exemption-status?exemptionStatus=...
+   */
+  async updateCourseExemptionStatus(
+    trackingCode: string,
+    courseId: number,
+    exemptionStatus: ExemptionStatus
+  ): Promise<ExemptionStatus> {
+    const response = await apiClient.patch<ExemptionStatus>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/courses/${courseId}/exemption-status`,
+      null,
+      {
+        params: { exemptionStatus },
       }
     );
     return response.data;
@@ -183,6 +245,7 @@ export const exemptionApi = {
 
   /**
    * Delete a selected course from an application
+   * DELETE /api/applications/{trackingCode}/courses/{courseId}
    */
   async deleteCourse(trackingCode: string, courseId: number): Promise<void> {
     await apiClient.delete(
@@ -216,7 +279,6 @@ export const exemptionApi = {
     return response.data;
   },
 
-  /**
   /**
    * Get previously generated LLM exemption reports for a specific course
    * GET /api/exemptions/exemption
@@ -284,6 +346,7 @@ export const exemptionApi = {
 
   /**
    * Returns direct URL for viewing/downloading the transcript PDF
+   * GET /api/applications/{trackingcode}/pdfs/transcripts
    */
   getTranscriptPdfUrl(trackingCode: string): string {
     return `${API_BASE_URL}/api/applications/${encodeURIComponent(trackingCode)}/pdfs/transcripts`;
@@ -291,13 +354,15 @@ export const exemptionApi = {
 
   /**
    * Returns direct URL for viewing/downloading a specific course syllabus PDF
+   * GET /api/applications/{trackingcode}/pdfs/course-contents/{courseId}
    */
   getCourseContentPdfUrl(trackingCode: string, courseId: number | string): string {
-    return `${API_BASE_URL}/api/applications/${encodeURIComponent(trackingCode)}/pdfs/coursecontents/${encodeURIComponent(courseId)}`;
+    return `${API_BASE_URL}/api/applications/${encodeURIComponent(trackingCode)}/pdfs/course-contents/${encodeURIComponent(courseId)}`;
   },
 
   /**
    * Upload transcript PDF and extract student info + courses using AI
+   * POST /api/ai/transcript
    */
   async parseTranscript(file: File): Promise<TranscriptDto> {
     const formData = new FormData();
@@ -313,6 +378,7 @@ export const exemptionApi = {
 
   /**
    * AI Course Content Analysis
+   * POST /api/ai/coursecontent
    */
   async analyzeCourseContent(file: File): Promise<CourseContentDto> {
     const formData = new FormData();
@@ -325,6 +391,7 @@ export const exemptionApi = {
 
   /**
    * Raw PDF text extraction
+   * POST /api/pdfs/extract-text
    */
   async extractPdfText(file: File): Promise<string> {
     const formData = new FormData();
@@ -336,12 +403,34 @@ export const exemptionApi = {
   },
 
   /**
-   * Course Seeder helper
+   * Seed Erciyes courses from web
+   * POST /api/courses/web/seed
    */
-  async seedCourses(payload: string = ''): Promise<unknown> {
-    const response = await apiClient.post('/api/courses/seed', payload, {
+  async seedCoursesFromWeb(payload: string): Promise<unknown> {
+    const response = await apiClient.post('/api/courses/web/seed', JSON.stringify(payload), {
       headers: { 'Content-Type': 'application/json' },
     });
     return response.data;
+  },
+
+  /**
+   * Seed Erciyes courses from PDF
+   * POST /api/courses/pdf/seed
+   */
+  async seedCoursesFromPdf(file: File): Promise<unknown> {
+    const formData = new FormData();
+    formData.append('multipartFile', file);
+    const response = await apiClient.post('/api/courses/pdf/seed', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data;
+  },
+
+  /**
+   * Truncate vector store table
+   * DELETE /api/vector-store/truncate
+   */
+  async truncateVectorStore(): Promise<void> {
+    await apiClient.delete('/api/vector-store/truncate');
   },
 };
