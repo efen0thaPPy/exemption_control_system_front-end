@@ -27,6 +27,8 @@ import {
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
 import { exemptionApi } from '../../api/exemptionApi';
+import { PdfViewerModal } from '../Common/PdfViewerModal';
+import type { PdfPreviewRequest } from '../Common/PdfViewerModal';
 import type { 
   ApplicationStatus, 
   CourseType, 
@@ -78,6 +80,7 @@ export const CommitteeDashboard: React.FC = () => {
 
   // Global action feedback banner
   const [actionFeedback, setActionFeedback] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<PdfPreviewRequest | null>(null);
 
   const showFeedback = (message: string, type: 'success' | 'error' = 'success') => {
     setActionFeedback({ message, type });
@@ -665,16 +668,21 @@ export const CommitteeDashboard: React.FC = () => {
                       <span>{activeApp.applicationStatus === 'CONCLUDED' ? 'Beklemeye Al' : 'Sonuçlandır'}</span>
                     </button>
 
-                    <a
-                      href={exemptionApi.getTranscriptPdfUrl(activeApp.trackingCode)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          title: `Transkript — ${activeApp.student.firstName} ${activeApp.student.lastName}`,
+                          filename: `transkript-${activeApp.trackingCode}.pdf`,
+                          fetcher: () => exemptionApi.fetchTranscriptPdf(activeApp.trackingCode),
+                        })
+                      }
                       className="inline-flex items-center gap-2 bg-indigo-50 dark:bg-indigo-950/70 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 text-sm sm:text-base font-bold px-5 py-2.5 rounded-2xl border border-indigo-200 dark:border-indigo-800 transition-colors shadow-sm"
                     >
                       <FileText className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                       <span>Transkript PDF</span>
                       <ExternalLink className="w-4 h-4 text-indigo-400" />
-                    </a>
+                    </button>
                   </div>
                 </div>
 
@@ -745,19 +753,25 @@ export const CommitteeDashboard: React.FC = () => {
 
                               <div className="flex items-center gap-2.5 flex-wrap">
                                 {/* View Syllabus PDF */}
-                                <a
-                                  href={exemptionApi.getCourseContentPdfUrl(
-                                    activeApp.trackingCode,
-                                    courseId
-                                  )}
-                                  target="_blank"
-                                  rel="noreferrer"
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPdfPreview({
+                                      title: `Ders İçeriği — ${c.courseCode} ${c.courseName}`,
+                                      filename: `ders-icerigi-${activeApp.trackingCode}-${c.courseCode}.pdf`,
+                                      fetcher: () =>
+                                        exemptionApi.fetchCourseContentPdf(
+                                          activeApp.trackingCode,
+                                          courseId
+                                        ),
+                                    })
+                                  }
                                   className="text-sm text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 px-3.5 py-2 rounded-xl flex items-center gap-2 font-semibold transition-colors shadow-sm"
                                   title="Öğrencinin yüklediği onaylı ders içeriği PDF belgesi"
                                 >
                                   <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400" />
                                   <span>İçerik PDF</span>
-                                </a>
+                                </button>
 
                                 {/* Striking Primary: Benzerlik Raporu */}
                                 <button
@@ -1595,6 +1609,8 @@ export const CommitteeDashboard: React.FC = () => {
           </div>
         </div>
       )}
+
+      <PdfViewerModal request={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 };

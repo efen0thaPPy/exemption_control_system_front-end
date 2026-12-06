@@ -26,6 +26,10 @@ import {
   Unlock
 } from 'lucide-react';
 import { exemptionApi } from '../../api/exemptionApi';
+import { ApiError } from '../../api/apiClient';
+import { AccessDeniedView } from '../Auth/AccessDeniedView';
+import { PdfViewerModal } from '../Common/PdfViewerModal';
+import type { PdfPreviewRequest } from '../Common/PdfViewerModal';
 import type { 
   ApplicationResponseDto,
   CourseType, 
@@ -84,6 +88,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
   } | null>(null);
 
   const [refetchedReportCounts, setRefetchedReportCounts] = useState<Record<number, number>>({});
+  const [pdfPreview, setPdfPreview] = useState<PdfPreviewRequest | null>(null);
 
   const showFeedback = (message: string, type: 'success' | 'error' = 'success') => {
     setActionFeedback({ message, type });
@@ -436,6 +441,10 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     );
   }
 
+  if (isError && error instanceof ApiError && error.status === 403) {
+    return <AccessDeniedView message={error.message} />;
+  }
+
   if (isError || !activeApp) {
     return (
       <div className="bg-white dark:bg-slate-900 rounded-xl p-8 border border-rose-200 dark:border-rose-800 text-center space-y-3">
@@ -600,16 +609,21 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            <a
-              href={exemptionApi.getTranscriptPdfUrl(activeApp.trackingCode)}
-              target="_blank"
-              rel="noreferrer"
+            <button
+              type="button"
+              onClick={() =>
+                setPdfPreview({
+                  title: `Transkript — ${activeApp.student.firstName} ${activeApp.student.lastName}`,
+                  filename: `transkript-${activeApp.trackingCode}.pdf`,
+                  fetcher: () => exemptionApi.fetchTranscriptPdf(activeApp.trackingCode),
+                })
+              }
               className="h-9 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm font-semibold px-3.5 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
             >
               <FileText className="w-4 h-4 text-slate-500 dark:text-slate-400" />
               <span>Transkript PDF</span>
               <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-            </a>
+            </button>
 
             <button
               onClick={() => {
@@ -878,16 +892,22 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                   {/* Tools */}
                   <div className="flex items-center gap-2 flex-wrap">
-                    <a
-                      href={exemptionApi.getCourseContentPdfUrl(activeApp.trackingCode, courseId)}
-                      target="_blank"
-                      rel="noreferrer"
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPdfPreview({
+                          title: `Ders İçeriği — ${c.courseCode} ${c.courseName}`,
+                          filename: `ders-icerigi-${activeApp.trackingCode}-${c.courseCode}.pdf`,
+                          fetcher: () =>
+                            exemptionApi.fetchCourseContentPdf(activeApp.trackingCode, courseId),
+                        })
+                      }
                       className="h-9 inline-flex items-center gap-1.5 text-sm font-medium px-3 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 transition-colors"
                     >
                       <FileText className="w-4 h-4 text-slate-400" />
                       <span>İçerik PDF</span>
                       <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
-                    </a>
+                    </button>
 
                     <button
                       onClick={() => evaluateSimilarityMutation.mutate({ courseId, forceReevaluate: false })}
@@ -1527,6 +1547,9 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* Authenticated PDF Preview Modal */}
+      <PdfViewerModal request={pdfPreview} onClose={() => setPdfPreview(null)} />
     </div>
   );
 };

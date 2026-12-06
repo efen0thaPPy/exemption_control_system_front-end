@@ -1,19 +1,23 @@
-import { apiClient, API_BASE_URL } from './apiClient';
+import { apiClient } from './apiClient';
 import type {
   ApplicationRequestDto,
   ApplicationResponseDto,
   ApplicationStatus,
   ApplicationUserResponseDto,
+  AuthResponseDto,
   CourseContentDto,
+  CreateUserRequestDto,
   ErciyesCourseResponseDto,
   ExemptionResponseDto,
   ExemptionStatus,
+  LoginRequestDto,
   SelectedCourseRequestDto,
   SelectedCourseResponse,
   SimpleApplicationResponseDto,
   TargetCourseUpdateResponseDto,
   TranscriptDto,
   TransferType,
+  UserResponseDto,
   ValidateResponseDto,
 } from '../types';
 
@@ -25,6 +29,57 @@ export interface GetErciyesCoursesParams {
 }
 
 export const exemptionApi = {
+  /**
+   * Authenticate staff user (COMMITTEE or ADMIN) and receive JWT token
+   * POST /api/auth/login
+   */
+  async login(dto: LoginRequestDto): Promise<AuthResponseDto> {
+    const response = await apiClient.post<AuthResponseDto>('/api/auth/login', dto);
+    return response.data;
+  },
+
+  /**
+   * Validate stored Bearer JWT and fetch current staff user profile
+   * GET /api/auth/me
+   */
+  async getCurrentUser(): Promise<UserResponseDto> {
+    const response = await apiClient.get<UserResponseDto>('/api/auth/me');
+    return response.data;
+  },
+
+  /**
+   * List all staff users (ADMIN only)
+   * GET /api/admin/users
+   */
+  async getAdminUsers(): Promise<UserResponseDto[]> {
+    const response = await apiClient.get<UserResponseDto[]>('/api/admin/users');
+    return Array.isArray(response.data) ? response.data : [];
+  },
+
+  /**
+   * Create a new staff user (ADMIN only)
+   * POST /api/admin/users
+   */
+  async createAdminUser(dto: CreateUserRequestDto): Promise<UserResponseDto> {
+    const response = await apiClient.post<UserResponseDto>('/api/admin/users', dto);
+    return response.data;
+  },
+
+  /**
+   * Enable or disable a staff user account (ADMIN only)
+   * PATCH /api/admin/users/{id}/enabled?enabled=true|false
+   */
+  async setAdminUserEnabled(id: number, enabled: boolean): Promise<UserResponseDto> {
+    const response = await apiClient.patch<UserResponseDto>(
+      `/api/admin/users/${encodeURIComponent(id)}/enabled`,
+      null,
+      {
+        params: { enabled },
+      }
+    );
+    return response.data;
+  },
+
   /**
    * Fetch all available curriculum academic years from backend
    * GET /api/erciyes/academic-years
@@ -345,19 +400,41 @@ export const exemptionApi = {
   },
 
   /**
-   * Returns direct URL for viewing/downloading the transcript PDF
+   * Fetch the protected transcript PDF as a Blob using Bearer authentication
    * GET /api/applications/{trackingcode}/pdfs/transcripts
    */
-  getTranscriptPdfUrl(trackingCode: string): string {
-    return `${API_BASE_URL}/api/applications/${encodeURIComponent(trackingCode)}/pdfs/transcripts`;
+  async fetchTranscriptPdf(trackingCode: string): Promise<Blob> {
+    const response = await apiClient.get<Blob>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/pdfs/transcripts`,
+      {
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+        },
+      }
+    );
+    return response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: 'application/pdf' });
   },
 
   /**
-   * Returns direct URL for viewing/downloading a specific course syllabus PDF
+   * Fetch a protected course syllabus PDF as a Blob using Bearer authentication
    * GET /api/applications/{trackingcode}/pdfs/course-contents/{courseId}
    */
-  getCourseContentPdfUrl(trackingCode: string, courseId: number | string): string {
-    return `${API_BASE_URL}/api/applications/${encodeURIComponent(trackingCode)}/pdfs/course-contents/${encodeURIComponent(courseId)}`;
+  async fetchCourseContentPdf(trackingCode: string, courseId: number | string): Promise<Blob> {
+    const response = await apiClient.get<Blob>(
+      `/api/applications/${encodeURIComponent(trackingCode.trim())}/pdfs/course-contents/${encodeURIComponent(courseId)}`,
+      {
+        responseType: 'blob',
+        headers: {
+          Accept: 'application/pdf',
+        },
+      }
+    );
+    return response.data instanceof Blob
+      ? response.data
+      : new Blob([response.data], { type: 'application/pdf' });
   },
 
   /**

@@ -9,9 +9,12 @@ import {
   RefreshCw, 
   FileText,
   Building2,
-  Filter
+  Filter,
+  AlertCircle
 } from 'lucide-react';
 import { exemptionApi } from '../../api/exemptionApi';
+import { ApiError } from '../../api/apiClient';
+import { AccessDeniedView } from '../Auth/AccessDeniedView';
 import type { ApplicationStatus, TransferType } from '../../types';
 import { getTransferTypeLabel } from '../../types';
 
@@ -42,6 +45,8 @@ export const CommitteeApplicationsListPage: React.FC = () => {
   const {
     data: applications = [],
     isLoading,
+    isError,
+    error,
     refetch,
     isFetching,
   } = useQuery({
@@ -49,6 +54,10 @@ export const CommitteeApplicationsListPage: React.FC = () => {
     queryFn: () =>
       exemptionApi.getApplications(statusFilter === 'ALL' ? undefined : statusFilter),
   });
+
+  if (isError && error instanceof ApiError && error.status === 403) {
+    return <AccessDeniedView message={error.message} />;
+  }
 
   const filteredApps = applications.filter((app) => {
     const matchesSearch =
@@ -182,7 +191,24 @@ export const CommitteeApplicationsListPage: React.FC = () => {
 
       {/* Applications Table */}
       <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
-        {isLoading ? (
+        {isError ? (
+          <div className="py-12 px-4 text-center space-y-3">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
+              <AlertCircle className="w-5 h-5" />
+            </div>
+            <p className="text-sm font-semibold text-rose-700 dark:text-rose-300">
+              {(error as Error)?.message || 'Başvurular yüklenirken bir hata oluştu.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              className="h-9 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 px-4 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span>Tekrar Dene</span>
+            </button>
+          </div>
+        ) : isLoading ? (
           <div className="py-12 text-center text-slate-400 dark:text-slate-500 text-sm font-medium">
             Başvurular yükleniyor...
           </div>

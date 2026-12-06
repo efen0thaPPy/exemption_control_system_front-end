@@ -178,3 +178,54 @@ export interface ExemptionResponseDto {
 export interface CourseContentDto {
   courseContents: string;
 }
+
+export type StaffRole = 'COMMITTEE' | 'ADMIN';
+
+export const getRoleLabel = (role?: StaffRole | null): string => {
+  switch (role) {
+    case 'ADMIN':
+      return 'Yönetici';
+    case 'COMMITTEE':
+      return 'Komisyon';
+    default:
+      return role || '-';
+  }
+};
+
+export interface LoginRequestDto {
+  username: string;
+  password: string;
+}
+
+export interface AuthResponseDto {
+  token: string;
+  tokenType: string;
+  expiresInMs: number;
+  username: string;
+  fullName: string;
+  role: StaffRole;
+}
+
+export interface UserResponseDto {
+  id: number;
+  username: string;
+  fullName: string;
+  role: StaffRole;
+  enabled: boolean;
+}
+
+export interface CreateUserRequestDto {
+  username: string;
+  password: string;
+  fullName: string;
+  role: StaffRole;
+}
+
+export interface ApiErrorPayload {
+  timestamp?: string;
+  status?: number;
+  error?: string;
+  message?: string;
+  path?: string;
+  detail?: string;
+}

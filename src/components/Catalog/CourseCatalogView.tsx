@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { exemptionApi } from '../../api/exemptionApi';
+import { useAuth } from '../../context/AuthContext';
 import type { CourseType, TransferType } from '../../types';
 
 export const CourseCatalogView: React.FC = () => {
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
   const [transferType, setTransferType] = useState<TransferType>(() => {
     const saved = sessionStorage.getItem('catalog_transfer_type');
     if (saved === 'LATERAL_TRANSFER' || saved === 'VERTICAL_TRANSFER' || saved === 'PREVIOUS_EDUCATION') {
@@ -201,25 +203,27 @@ export const CourseCatalogView: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {seedSuccessMsg && (
-            <span className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>{seedSuccessMsg}</span>
-            </span>
-          )}
+        {isAdmin && (
+          <div className="flex items-center gap-2.5 flex-wrap">
+            {seedSuccessMsg && (
+              <span className="text-xs sm:text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/70 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>{seedSuccessMsg}</span>
+              </span>
+            )}
 
-          <button
-            onClick={() => {
-              setSeedError(null);
-              setIsSeedModalOpen(true);
-            }}
-            className="h-9 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 transition-colors shadow-sm"
-          >
-            <Database className="w-4 h-4 text-slate-500" />
-            <span>Katalog Güncelle</span>
-          </button>
-        </div>
+            <button
+              onClick={() => {
+                setSeedError(null);
+                setIsSeedModalOpen(true);
+              }}
+              className="h-9 inline-flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 px-3.5 rounded-lg border border-slate-200 dark:border-slate-800 transition-colors shadow-sm"
+            >
+              <Database className="w-4 h-4 text-slate-500" />
+              <span>Katalog Güncelle</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Filter Toolbar */}
@@ -399,8 +403,8 @@ export const CourseCatalogView: React.FC = () => {
         )}
       </div>
 
-      {/* Seed Modal */}
-      {isSeedModalOpen && (
+      {/* Seed Modal (ADMIN only) */}
+      {isAdmin && isSeedModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-800 max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">

@@ -1,52 +1,40 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ShieldOff, X } from 'lucide-react';
+import { ApiError } from './api/apiClient';
 import { Navbar } from './components/Navbar';
 import { StudentApplicationFlow } from './components/StudentFlow/StudentApplicationFlow';
 import { TrackApplicationView } from './components/Tracking/TrackApplicationView';
 import { CommitteeApplicationsListPage } from './components/Committee/CommitteeApplicationsListPage';
 import { CommitteeApplicationDetailPage } from './components/Committee/CommitteeApplicationDetailPage';
-import { CommitteeLoginModal } from './components/Committee/CommitteeLoginModal';
 import { CourseCatalogView } from './components/Catalog/CourseCatalogView';
+import { LoginPage } from './components/Auth/LoginPage';
+import { ProtectedRoute } from './components/Auth/ProtectedRoute';
+import { AdminPanelPage } from './components/Admin/AdminPanelPage';
 import { StudentFlowProvider } from './context/StudentFlowContext';
-import { ShieldAlert } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
       staleTime: 1000 * 60 * 2, // 2 minutes
+      retry: (failureCount, error) => {
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403 || error.status === 404)
+        ) {
+          return false;
+        }
+        return failureCount < 1;
+      },
     },
   },
 });
 
-function CommitteeProtectedView({ onLogin }: { onLogin: () => void }) {
-  return (
-    <div className="max-w-md w-full mx-auto my-12 bg-white dark:bg-slate-900 p-7 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm text-center space-y-4">
-      <div className="w-12 h-12 rounded-xl bg-brand-50 dark:bg-brand-950/70 text-brand-600 dark:text-brand-400 flex items-center justify-center mx-auto">
-        <ShieldAlert className="w-6 h-6" />
-      </div>
-      <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-        Komisyon Girişi Gerekli
-      </h2>
-      <div>
-        <button
-          onClick={onLogin}
-          className="bg-brand-600 hover:bg-brand-700 text-white font-semibold py-2.5 px-6 rounded-lg text-sm transition-colors shadow-sm"
-        >
-          Komisyon Girişi Yap
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function MainLayout() {
-  const navigate = useNavigate();
-  const [isCommitteeLoggedIn, setIsCommitteeLoggedIn] = useState<boolean>(() => {
-    return localStorage.getItem('committee_auth') === 'true';
-  });
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const { forbiddenAlert, clearForbiddenAlert } = useAuth();
 
   // Dark Mode State
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
@@ -72,61 +60,107 @@ function MainLayout() {
     setIsDarkMode((prev) => !prev);
   };
 
-  const handleCommitteeLoginSuccess = () => {
-    setIsCommitteeLoggedIn(true);
-    localStorage.setItem('committee_auth', 'true');
-    navigate('/komisyon');
-  };
-
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 bg-[radial-gradient(ellipse_at_top,rgba(29,95,153,0.06),transparent_60%)] dark:bg-[radial-gradient(ellipse_at_top,rgba(59,130,182,0.12),transparent_55%)] text-slate-800 dark:text-slate-100 transition-colors duration-200">
       {/* Navigation Bar */}
       <Navbar
-        isCommitteeLoggedIn={isCommitteeLoggedIn}
-        setIsCommitteeLoggedIn={setIsCommitteeLoggedIn}
-        onOpenLoginModal={() => setIsLoginModalOpen(true)}
         isDarkMode={isDarkMode}
         onToggleDarkMode={toggleDarkMode}
       />
 
       {/* Main Container */}
       <main className="flex-1 w-full max-w-[88rem] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex flex-col">
+        {/* Global 403 Forbidden Banner (logged-in user lacks required role — never logs out) */}
+        {forbiddenAlert && (
+          <div
+            role="alert"
+            className="mb-4 p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-900 dark:text-rose-100 flex items-start justify-between gap-3 text-sm"
+          >
+            <div className="flex items-start gap-2.5">
+              <ShieldOff className="w-5 h-5 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold">Erişim Reddedildi (403)</p>
+                <p className="text-rose-800 dark:text-rose-200 mt-0.5">{forbiddenAlert}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={clearForbiddenAlert}
+              aria-label="Uyarıyı kapat"
+              className="text-rose-500 hover:text-rose-800 dark:hover:text-rose-200 p-1 rounded-md flex-shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <Routes>
+          {/* Public student routes */}
           <Route path="/" element={<StudentApplicationFlow />} />
           <Route path="/basvuru" element={<Navigate to="/" replace />} />
           <Route path="/sorgula" element={<TrackApplicationView />} />
           <Route path="/sorgula/:trackingCode" element={<TrackApplicationView />} />
           <Route path="/katalog" element={<CourseCatalogView />} />
+
+          {/* Authentication route */}
+          <Route path="/giris" element={<LoginPage />} />
+          <Route path="/login" element={<Navigate to="/giris" replace />} />
+
+          {/* Staff routes (COMMITTEE or ADMIN) */}
           <Route
             path="/komisyon"
             element={
-              isCommitteeLoggedIn ? (
+              <ProtectedRoute allowedRoles={['COMMITTEE', 'ADMIN']}>
                 <CommitteeApplicationsListPage />
-              ) : (
-                <CommitteeProtectedView onLogin={() => setIsLoginModalOpen(true)} />
-              )
+              </ProtectedRoute>
             }
           />
           <Route
             path="/komisyon/:trackingCode"
             element={
-              isCommitteeLoggedIn ? (
+              <ProtectedRoute allowedRoles={['COMMITTEE', 'ADMIN']}>
                 <CommitteeApplicationDetailPage />
-              ) : (
-                <CommitteeProtectedView onLogin={() => setIsLoginModalOpen(true)} />
-              )
+              </ProtectedRoute>
             }
           />
+
+          {/* Admin-only routes (ADMIN) */}
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <Navigate to="/admin/kullanicilar" replace />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/kullanicilar"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminPanelPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminPanelPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/sistem"
+            element={
+              <ProtectedRoute allowedRoles={['ADMIN']}>
+                <AdminPanelPage />
+              </ProtectedRoute>
+            }
+          />
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-
-      {/* Login Modal */}
-      <CommitteeLoginModal
-        isOpen={isLoginModalOpen}
-        onClose={() => setIsLoginModalOpen(false)}
-        onSuccess={handleCommitteeLoginSuccess}
-      />
     </div>
   );
 }
@@ -135,9 +169,11 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <StudentFlowProvider>
-          <MainLayout />
-        </StudentFlowProvider>
+        <AuthProvider>
+          <StudentFlowProvider>
+            <MainLayout />
+          </StudentFlowProvider>
+        </AuthProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );
