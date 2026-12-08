@@ -644,11 +644,22 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         {/* Bottom Row: Assigned Grade, Curriculum Year Switcher, and Counters */}
         <div className="pt-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Live Assigned Grade */}
+            {/* Live Assigned Grade & Total Credits */}
             <span className="inline-flex items-center gap-1.5 text-sm font-semibold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 px-3 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800">
               <Award className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-              <span>Atanan Sınıf: <strong>{getAssignedGradeLabel(activeApp.assignedGrade)}</strong></span>
+              <span>
+                Atanan Sınıf:{' '}
+                <strong>{getAssignedGradeLabel(activeApp.assignedInfo?.assignedGrade)}</strong>
+              </span>
             </span>
+
+            {activeApp.assignedInfo?.sumOfCredits != null && (
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold bg-sky-50 dark:bg-sky-950/70 text-sky-800 dark:text-sky-200 px-3 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 tabular-nums">
+                <span>
+                  Toplam Kredi: <strong>{activeApp.assignedInfo.sumOfCredits} AKTS</strong>
+                </span>
+              </span>
+            )}
 
             {/* Curriculum Year Selector */}
             <div className="inline-flex items-center gap-2 bg-slate-50 dark:bg-slate-800/80 px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -1056,8 +1067,16 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
           <span className="font-semibold text-amber-700 dark:text-amber-400">{pendingCount} Bekleyen</span>
           <span className="text-slate-300 dark:text-slate-700">•</span>
           <span className="font-semibold text-indigo-700 dark:text-indigo-300">
-            Atanan Sınıf: {getAssignedGradeLabel(activeApp.assignedGrade)}
+            Atanan Sınıf: {getAssignedGradeLabel(activeApp.assignedInfo?.assignedGrade)}
           </span>
+          {activeApp.assignedInfo?.sumOfCredits != null && (
+            <>
+              <span className="text-slate-300 dark:text-slate-700">•</span>
+              <span className="font-semibold text-sky-700 dark:text-sky-300">
+                Toplam Kredi: {activeApp.assignedInfo.sumOfCredits} AKTS
+              </span>
+            </>
+          )}
         </div>
 
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 w-full lg:w-auto justify-end">

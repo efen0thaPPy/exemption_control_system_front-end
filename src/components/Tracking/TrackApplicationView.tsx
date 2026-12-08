@@ -159,10 +159,15 @@ export const TrackApplicationView: React.FC<TrackApplicationViewProps> = ({
                 >
                   {application.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'İncelemede'}
                 </span>
-                {application.assignedGrade && (
+                {application.assignedInfo?.assignedGrade && (
                   <span className="text-xs px-2.5 py-0.5 rounded-md font-semibold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-800 inline-flex items-center gap-1">
                     <Award className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                    <span>{getAssignedGradeLabel(application.assignedGrade)}</span>
+                    <span>{getAssignedGradeLabel(application.assignedInfo.assignedGrade)}</span>
+                  </span>
+                )}
+                {application.assignedInfo?.sumOfCredits != null && (
+                  <span className="text-xs px-2.5 py-0.5 rounded-md font-semibold bg-sky-50 dark:bg-sky-950/70 text-sky-800 dark:text-sky-200 border border-sky-200 dark:border-sky-800 tabular-nums">
+                    {application.assignedInfo.sumOfCredits} AKTS
                   </span>
                 )}
               </div>
@@ -221,8 +226,13 @@ export const TrackApplicationView: React.FC<TrackApplicationViewProps> = ({
               <div>
                 <p className="text-xs font-semibold text-slate-400 uppercase">Atanan Sınıf</p>
                 <p className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                  {getAssignedGradeLabel(application.assignedGrade)}
+                  {getAssignedGradeLabel(application.assignedInfo?.assignedGrade)}
                 </p>
+                {application.assignedInfo?.sumOfCredits != null && (
+                  <p className="text-xs font-semibold text-sky-700 dark:text-sky-300 tabular-nums">
+                    Toplam {application.assignedInfo.sumOfCredits} AKTS
+                  </p>
+                )}
               </div>
             </div>
 

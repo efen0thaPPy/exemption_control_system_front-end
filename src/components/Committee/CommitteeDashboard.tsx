@@ -599,9 +599,14 @@ export const CommitteeDashboard: React.FC = () => {
                       >
                         {activeApp.applicationStatus === 'CONCLUDED' ? 'Sonuçlandı' : 'İnceleme Bekliyor'}
                       </span>
-                      {activeApp.assignedGrade && (
+                      {activeApp.assignedInfo?.assignedGrade && (
                         <span className="text-sm sm:text-base bg-indigo-50 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-200 px-3 py-1 rounded-xl font-bold border border-indigo-200 dark:border-indigo-800">
-                          {getAssignedGradeLabel(activeApp.assignedGrade)}
+                          {getAssignedGradeLabel(activeApp.assignedInfo.assignedGrade)}
+                        </span>
+                      )}
+                      {activeApp.assignedInfo?.sumOfCredits != null && (
+                        <span className="text-sm sm:text-base bg-sky-50 dark:bg-sky-950/70 text-sky-800 dark:text-sky-200 px-3 py-1 rounded-xl font-bold border border-sky-200 dark:border-sky-800 tabular-nums">
+                          {activeApp.assignedInfo.sumOfCredits} AKTS
                         </span>
                       )}
                       {activeApp.academicYear && (

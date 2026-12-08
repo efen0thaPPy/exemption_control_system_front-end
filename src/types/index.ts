@@ -15,6 +15,11 @@ export const getTransferTypeLabel = (type?: TransferType | null): string => {
 
 export type AssignedGrade = 'FIRST_YEAR' | 'SECOND_YEAR' | 'THIRD_YEAR' | 'FOURTH_YEAR';
 
+export interface AssignedInfo {
+  assignedGrade?: AssignedGrade | null;
+  sumOfCredits?: number | null;
+}
+
 export const getAssignedGradeLabel = (grade?: AssignedGrade | null): string => {
   switch (grade) {
     case 'FIRST_YEAR':
@@ -152,7 +157,7 @@ export interface ApplicationResponseDto {
   transferType: TransferType;
   selectedCourses: SelectedCourseResponse[];
   academicYear?: string;
-  assignedGrade?: AssignedGrade | null;
+  assignedInfo?: AssignedInfo | null;
 }
 
 export interface SimpleApplicationResponseDto {
