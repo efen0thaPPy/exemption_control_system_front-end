@@ -483,9 +483,9 @@ export const exemptionApi = {
    * Seed Erciyes courses from web
    * POST /api/courses/web/seed
    */
-  async seedCoursesFromWeb(payload: string): Promise<unknown> {
-    const response = await apiClient.post('/api/courses/web/seed', JSON.stringify(payload), {
-      headers: { 'Content-Type': 'application/json' },
+  async seedCoursesFromWeb(academicYear: string): Promise<unknown> {
+    const response = await apiClient.post('/api/courses/web/seed', academicYear, {
+      headers: { 'Content-Type': 'text/plain' },
     });
     return response.data;
   },

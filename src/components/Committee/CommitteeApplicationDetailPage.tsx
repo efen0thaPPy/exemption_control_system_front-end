@@ -170,7 +170,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       const targetCode = updated?.targetCourseCode || '';
 
       showFeedback(
-        `Hedef ders güncellendi: ${courseLabel}${targetCode ? ` → ${targetCode}` : ''}`
+        `Erciyes dersi güncellendi: ${courseLabel}${targetCode ? ` → ${targetCode}` : ''}`
       );
 
       if (result.warnings && result.warnings.length > 0) {
@@ -184,7 +184,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       }
     },
     onError: (err: unknown) => {
-      showFeedback((err as Error).message || 'Hedef ders güncellenirken hata oluştu.', 'error');
+      showFeedback((err as Error).message || 'Erciyes dersi güncellenirken hata oluştu.', 'error');
     },
   });
 
@@ -417,7 +417,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     }
 
     if (!newTargetCourseCode.trim()) {
-      setAddCourseError('Hedef Erciyes dersini seçiniz.');
+      setAddCourseError('Erciyes dersini seçiniz.');
       return;
     }
 
@@ -583,8 +583,8 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
       {unmappedCount > 0 && (
         <Notice tone="wait">
           {yearSwitchNotice
-            ? `${yearSwitchNotice.academicYear} müfredatında karşılığı bulunmayan ${unmappedCount} ders sıfırlandı. Hedef ders seçin veya Ret verin.`
-            : `${unmappedCount} dersin hedef eşleştirmesi boş. Hedef ders seçin veya Ret verin.`}
+            ? `${yearSwitchNotice.academicYear} müfredatında karşılığı bulunmayan ${unmappedCount} ders sıfırlandı. Ders seçin veya Ret verin.`
+            : `${unmappedCount} dersin Erciyes karşılığı boş. Ders seçin veya Ret verin.`}
         </Notice>
       )}
 
@@ -688,7 +688,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                         htmlFor={`target-course-${courseId}`}
                         className="block text-sm text-muted"
                       >
-                        Hedef Erciyes dersi ({activeApp.academicYear || 'Aktif'})
+                        Seçilebilir ders ({activeApp.academicYear || 'Aktif'})
                       </label>
                       <select
                         id={`target-course-${courseId}`}
@@ -713,7 +713,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                         <option value="">
                           {isFetchingYearCourses
                             ? 'Müfredat dersleri yükleniyor...'
-                            : 'Hedef ders seçiniz'}
+                            : 'Ders seçiniz'}
                         </option>
                         {erciyesCourses.map((ec) => (
                           <option key={ec.courseCode} value={ec.courseCode}>
@@ -741,7 +741,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                           <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" />
                           {hasTargetCourse
                             ? `${c.targetCourseCode} (${activeApp.academicYear || 'güncel'} müfredatında yok)`
-                            : 'Hedef ders boş. Hedef ders seçin veya Ret verin.'}
+                            : 'Erciyes karşılığı boş. Ders seçin veya Ret verin.'}
                         </p>
                       )}
                     </div>
@@ -838,7 +838,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                               isConcluded
                                 ? 'Başvuru sonuçlandığı için değiştirilemez'
                                 : needsTarget
-                                ? 'Hedef ders atanmadan Kabul verilemez'
+                                ? 'Erciyes dersi seçilmeden Kabul verilemez'
                                 : decision.label
                             }
                             className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full px-4 font-semibold transition-colors disabled:cursor-not-allowed sm:flex-none ${
@@ -904,7 +904,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                   id="new-course-code"
                   type="text"
                   required
-                  placeholder="Örn: BM 201"
                   value={newCourseCode}
                   onChange={(e) => setNewCourseCode(e.target.value)}
                   className="input"
@@ -915,7 +914,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                   id="new-course-name"
                   type="text"
                   required
-                  placeholder="Örn: Veri Yapıları"
                   value={newCourseName}
                   onChange={(e) => setNewCourseName(e.target.value)}
                   className="input"
@@ -929,7 +927,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                   id="new-course-semester"
                   type="text"
                   required
-                  placeholder="1"
                   value={newCourseSemester}
                   onChange={(e) => setNewCourseSemester(e.target.value)}
                   className="input"
@@ -987,7 +984,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                 </select>
               </Field>
               <Field
-                label="Hedef Erciyes dersi *"
+                label="Seçilebilir ders *"
                 hint={activeApp.academicYear || 'Aktif'}
                 htmlFor="new-course-target"
                 className="sm:col-span-2"
@@ -999,7 +996,7 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                   onChange={(e) => setNewTargetCourseCode(e.target.value)}
                   className="input"
                 >
-                  <option value="">Hedef ders seçiniz</option>
+                  <option value="">Ders seçiniz</option>
                   {erciyesCourses.map((ec) => (
                     <option key={ec.courseCode} value={ec.courseCode}>
                       {ec.courseCode} - {ec.courseName} ({ec.ects} AKTS)

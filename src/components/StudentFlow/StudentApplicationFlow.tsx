@@ -99,21 +99,26 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
     }
   };
 
+  const confirmReset = () => {
+    if (confirm('Yüklenen transkript ve yapılan ders seçimleri sıfırlanacaktır. Emin misiniz?')) {
+      handleReset();
+    }
+  };
+
   const hasFormData = Boolean(transcriptFile || transcriptData || selectedCoursesMap.size > 0);
 
   return (
-    <div className="flex w-full flex-1 flex-col gap-8">
+    <div
+      className={`flex w-full flex-1 flex-col gap-8 ${currentStep === 1 ? 'lg:-mb-7 lg:gap-6 lg:[@media(max-height:640px)]:-mt-7' : ''}`}
+    >
       <FlowHeader
         step={currentStep}
         action={
+          currentStep !== 1 &&
           hasFormData && (
             <button
               type="button"
-              onClick={() => {
-                if (confirm('Yüklenen transkript ve yapılan ders seçimleri sıfırlanacaktır. Emin misiniz?')) {
-                  handleReset();
-                }
-              }}
+              onClick={confirmReset}
               className="inline-flex h-9 items-center gap-2 rounded-full bg-shell/60 px-4 text-sm font-semibold text-white transition-colors hover:bg-shell focus-visible:outline-white"
             >
               <RotateCcw className="h-4 w-4" />
@@ -123,7 +128,7 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
         }
       />
 
-      <div className="flex w-full flex-1 flex-col">
+      <div className={`flex w-full flex-1 flex-col ${currentStep === 1 ? 'lg:flex-none' : ''}`}>
         {currentStep === 1 && (
           <Step1TransferAndUpload
             transferType={transferType}
@@ -141,6 +146,7 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
             isAnalyzing={isAnalyzing}
             analyzeError={analyzeError}
             onNext={() => setCurrentStep(2)}
+            onReset={hasFormData ? confirmReset : undefined}
           />
         )}
 

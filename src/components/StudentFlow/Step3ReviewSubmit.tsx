@@ -50,7 +50,7 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
   submitError,
 }) => {
   const totalAkts = selectedCourses.reduce((sum, c) => sum + (c.ects || 0), 0);
-  const hasFailingCourse = selectedCourses.some((c) => c.grade && !isPassingGrade(c.grade));
+  const hasFailingCourse = selectedCourses.some((c) => !isPassingGrade(c.grade));
 
   const getTargetCourseInfo = (code: string) => {
     return erciyesCourses.find((c) => c.courseCode === code);
@@ -175,7 +175,7 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
       </section>
 
       {hasFailingCourse && (
-        <Notice tone="wait">Başarısız notlu (DC, DD, FD, FF, U) dersler gönderilemez.</Notice>
+        <Notice tone="wait">Başarısız notlu (DC, DD, FD, FF, U) veya notu okunamayan dersler gönderilemez.</Notice>
       )}
 
       {submitError && (

@@ -102,7 +102,7 @@ export interface SelectedCourseRequestDto {
   courseLanguage?: CourseLanguage;
   courseType?: CourseType;
   ects: number;
-  grade: Grade;
+  grade?: Grade;
   targetCourseCode: string;
 }
 

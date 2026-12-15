@@ -69,7 +69,6 @@ export const TrackApplicationView: React.FC<TrackApplicationViewProps> = ({
         <input
           type="text"
           aria-label="Takip kodu"
-          placeholder="APP-A1B2C3D4"
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
           className="input h-16 flex-shrink-0 rounded-2xl sm:flex-1 px-5 font-display text-2xl font-semibold tabular-nums"
