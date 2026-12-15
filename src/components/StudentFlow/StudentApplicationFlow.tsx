@@ -38,6 +38,14 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
     setSelectedCoursesMap,
     courseFiles,
     setCourseFiles,
+    contentMode,
+    setContentMode,
+    combinedCourseFile,
+    setCombinedCourseFile,
+    coursesWithoutContent,
+    isCheckingContents,
+    contentCheckError,
+    handleCheckContents,
     isSubmitting,
     submitError,
     submissionSuccessData,
@@ -157,13 +165,20 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
             setSelectedCoursesMap={setSelectedCoursesMap}
             courseFiles={courseFiles}
             setCourseFiles={setCourseFiles}
+            contentMode={contentMode}
+            setContentMode={setContentMode}
+            combinedCourseFile={combinedCourseFile}
+            setCombinedCourseFile={setCombinedCourseFile}
+            coursesWithoutContent={coursesWithoutContent}
+            isCheckingContents={isCheckingContents}
+            contentCheckError={contentCheckError}
             erciyesCourses={erciyesCourses}
             isFetchingCourses={isFetchingCourses}
             transferType={transferType}
             isGraduated={isGraduated}
             isAssociated={isAssociated}
             onBack={() => setCurrentStep(1)}
-            onNext={() => setCurrentStep(3)}
+            onNext={handleCheckContents}
           />
         )}
 
@@ -178,6 +193,7 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
               academicYear={activeAcademicYear}
               selectedCourses={Array.from(selectedCoursesMap.values())}
               courseFiles={courseFiles}
+              combinedCourseFile={contentMode === 'COMBINED' ? combinedCourseFile : null}
               erciyesCourses={erciyesCourses}
               onBack={() => setCurrentStep(2)}
               onSubmit={() => handleSubmitApplication()}

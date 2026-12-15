@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { 
   ApplicationRequestDto, 
   ApplicationUserResponseDto, 
+  ContentMode,
   SelectedCourseRequestDto, 
   TranscriptDto, 
   TransferType 
@@ -27,6 +28,14 @@ interface StudentFlowContextType {
   setSelectedCoursesMap: React.Dispatch<React.SetStateAction<Map<string, SelectedCourseRequestDto>>>;
   courseFiles: Record<string, File>;
   setCourseFiles: React.Dispatch<React.SetStateAction<Record<string, File>>>;
+  contentMode: ContentMode;
+  setContentMode: (mode: ContentMode) => void;
+  combinedCourseFile: File | null;
+  setCombinedCourseFile: (f: File | null) => void;
+  coursesWithoutContent: string[];
+  isCheckingContents: boolean;
+  contentCheckError: string | null;
+  handleCheckContents: () => Promise<void>;
   isSubmitting: boolean;
   submitError: string | null;
   submissionSuccessData: ApplicationUserResponseDto | null;
@@ -120,6 +129,11 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
   });
 
   const [courseFiles, setCourseFiles] = useState<Record<string, File>>({});
+  const [contentMode, setContentModeState] = useState<ContentMode>('SEPARATE');
+  const [combinedCourseFile, setCombinedCourseFileState] = useState<File | null>(null);
+  const [coursesWithoutContent, setCoursesWithoutContent] = useState<string[]>([]);
+  const [isCheckingContents, setIsCheckingContents] = useState(false);
+  const [contentCheckError, setContentCheckError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submissionSuccessData, setSubmissionSuccessData] = useState<ApplicationUserResponseDto | null>(null);
@@ -188,6 +202,17 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   }, [selectedCoursesMap]);
 
+  const setContentMode = (mode: ContentMode) => {
+    setContentModeState(mode);
+    setContentCheckError(null);
+  };
+
+  const setCombinedCourseFile = (file: File | null) => {
+    setCombinedCourseFileState(file);
+    setCoursesWithoutContent([]);
+    setContentCheckError(null);
+  };
+
   const handleAnalyzeTranscript = async () => {
     if (!transcriptFile) return;
     setIsAnalyzing(true);
@@ -198,6 +223,7 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setTranscriptData(result);
       setSelectedCoursesMap(new Map());
       setCourseFiles({});
+      setCombinedCourseFile(null);
     } catch (err: unknown) {
       const error = err as Error;
       setAnalyzeError(error.message || 'Transkript okunurken bir hata oluştu.');
@@ -206,21 +232,8 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     }
   };
 
-  const handleSubmitApplication = async () => {
-    if (!transcriptData || !transcriptFile) return;
-
-    if (transferType === 'PREVIOUS_EDUCATION' && (isGraduated === null || isAssociated === null)) {
-      setSubmitError('Önceki Öğrenim başvurusu için mezuniyet ve ön lisans durumu alanları zorunludur.');
-      return;
-    }
-
-    const coursesArray = Array.from(selectedCoursesMap.values());
-    if (coursesArray.length === 0) {
-      setSubmitError('Lütfen en az bir ders seçiniz.');
-      return;
-    }
-
-    const sanitizedCourses: SelectedCourseRequestDto[] = coursesArray.map((course) => {
+  const buildPayload = (transcript: TranscriptDto): ApplicationRequestDto => {
+    const sanitizedCourses: SelectedCourseRequestDto[] = Array.from(selectedCoursesMap.values()).map((course) => {
       const dto: SelectedCourseRequestDto = {
         courseCode: course.courseCode,
         courseName: course.courseName,
@@ -238,17 +251,60 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
       return dto;
     });
 
-    const payload: ApplicationRequestDto = {
+    return {
       transcriptRequestDto: {
-        firstName: transcriptData.firstName,
-        lastName: transcriptData.lastName,
-        university: transcriptData.university,
+        firstName: transcript.firstName,
+        lastName: transcript.lastName,
+        university: transcript.university,
       },
       courses: sanitizedCourses,
       transferType,
       isGraduated: transferType === 'PREVIOUS_EDUCATION' ? isGraduated : null,
       isAssociated: transferType === 'PREVIOUS_EDUCATION' ? isAssociated : null,
     };
+  };
+
+  const handleCheckContents = async () => {
+    if (contentMode === 'SEPARATE' || !transcriptData || !transcriptFile) {
+      setCurrentStep(3);
+      return;
+    }
+
+    setIsCheckingContents(true);
+    setContentCheckError(null);
+
+    try {
+      const result = await exemptionApi.validateApplication(
+        buildPayload(transcriptData),
+        transcriptFile,
+        courseFiles,
+        combinedCourseFile
+      );
+      const missing = result.coursesWithoutContent ?? [];
+      setCoursesWithoutContent(missing);
+      if (missing.length === 0) setCurrentStep(3);
+    } catch (err: unknown) {
+      setContentCheckError((err as Error).message || 'Ders içerikleri kontrol edilirken bir hata oluştu.');
+    } finally {
+      setIsCheckingContents(false);
+    }
+  };
+
+  const handleSubmitApplication = async () => {
+    if (!transcriptData || !transcriptFile) return;
+
+    if (transferType === 'PREVIOUS_EDUCATION' && (isGraduated === null || isAssociated === null)) {
+      setSubmitError('Önceki Öğrenim başvurusu için mezuniyet ve ön lisans durumu alanları zorunludur.');
+      return;
+    }
+
+    const coursesArray = Array.from(selectedCoursesMap.values());
+    if (coursesArray.length === 0) {
+      setSubmitError('Lütfen en az bir ders seçiniz.');
+      return;
+    }
+
+    const payload = buildPayload(transcriptData);
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -257,7 +313,8 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
       const response = await exemptionApi.submitApplication(
         payload,
         transcriptFile,
-        courseFiles
+        courseFiles,
+        contentMode === 'COMBINED' ? combinedCourseFile : null
       );
       setSubmissionSuccessData(response);
       if (response.trackingCode) {
@@ -282,6 +339,8 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
     setTranscriptData(null);
     setSelectedCoursesMap(new Map());
     setCourseFiles({});
+    setContentMode('SEPARATE');
+    setCombinedCourseFile(null);
     setSubmissionSuccessData(null);
     setSubmitError(null);
     try {
@@ -316,6 +375,14 @@ export const StudentFlowProvider: React.FC<{ children: React.ReactNode }> = ({ c
         setSelectedCoursesMap,
         courseFiles,
         setCourseFiles,
+        contentMode,
+        setContentMode,
+        combinedCourseFile,
+        setCombinedCourseFile,
+        coursesWithoutContent,
+        isCheckingContents,
+        contentCheckError,
+        handleCheckContents,
         isSubmitting,
         submitError,
         submissionSuccessData,

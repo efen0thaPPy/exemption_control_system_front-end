@@ -65,9 +65,12 @@ export type ExemptionStatus = 'PASSED' | 'PENDING' | 'FAILED';
 
 export type ApplicationStatus = 'PENDING' | 'CONCLUDED';
 
+export type ContentMode = 'SEPARATE' | 'COMBINED';
+
 export interface ValidateResponseDto {
   errors: string[];
   warnings: string[];
+  coursesWithoutContent?: string[];
   valid: boolean;
 }
 
