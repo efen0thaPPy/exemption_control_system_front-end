@@ -47,7 +47,6 @@ import { ApplicationTag } from '../ui/StatusTag';
 import { Code, Tag } from '../ui/Tag';
 import { SimilarityMeter } from './SimilarityMeter';
 
-/** Her ders için verilebilecek üç karar. */
 const DECISIONS: {
   status: ExemptionStatus;
   label: string;
@@ -109,7 +108,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     setTimeout(() => setActionFeedback(null), 4000);
   };
 
-  // Fetch application detail
   const {
     data: activeApp,
     isLoading,
@@ -123,13 +121,11 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     enabled: !!trackingCode,
   });
 
-  // Fetch available academic years for curriculum dropdown
   const { data: academicYears = [] } = useQuery({
     queryKey: ['erciyes-academic-years'],
     queryFn: () => exemptionApi.getAcademicYears(),
   });
 
-  // Fetch Erciyes courses for the application's academic year
   const { data: erciyesCourses = [], isFetching: isFetchingYearCourses } = useQuery({
     queryKey: ['erciyes-courses-year', activeApp?.academicYear ?? null],
     queryFn: async ({ queryKey }) => {
@@ -145,7 +141,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     staleTime: 1000 * 60,
   });
 
-  // Mutation: Update target Erciyes course (PATCH /target-course-code)
   const updateTargetCourseMutation = useMutation({
     mutationFn: (params: { courseId: number; newTargetCourseCode: string }) =>
       exemptionApi.updateCourseTargetCode(
@@ -193,7 +188,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Update exemption status (PATCH /exemption-status)
   const updateExemptionStatusMutation = useMutation({
     mutationFn: (params: { courseId: number; exemptionStatus: ExemptionStatus }) =>
       exemptionApi.updateCourseExemptionStatus(
@@ -230,7 +224,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Change curriculum academic year (PUT /academic-year)
   const updateAcademicYearMutation = useMutation({
     mutationFn: (academicYear: string) =>
       exemptionApi.updateAcademicYear(trackingCode!, academicYear),
@@ -324,7 +317,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Update overall application status (PATCH /status)
   const updateAppStatusMutation = useMutation({
     mutationFn: (status: 'PENDING' | 'CONCLUDED') =>
       exemptionApi.updateApplicationStatus(trackingCode!, status),
@@ -340,7 +332,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Delete course
   const deleteCourseMutation = useMutation({
     mutationFn: (courseId: number) =>
       exemptionApi.deleteCourse(trackingCode!, courseId),
@@ -353,7 +344,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Add new course
   const addCourseMutation = useMutation({
     mutationFn: (vars: { courseDto: SelectedCourseRequestDto; file: File }) =>
       exemptionApi.addCourse(trackingCode!, vars.courseDto, vars.file),
@@ -368,7 +358,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
     },
   });
 
-  // Mutation: Similarity analysis
   const [evaluatingCourseId, setEvaluatingCourseId] = useState<number | null>(null);
   const [isForcingModel, setIsForcingModel] = useState<boolean>(false);
   const evaluateSimilarityMutation = useMutation({
@@ -492,7 +481,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
 
   return (
     <div className="w-full space-y-8">
-      {/* Başlık */}
       <div className="space-y-4">
         <button
           type="button"
@@ -556,7 +544,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Uyarılar */}
       {isConcluded && (
         <Notice
           tone="ok"
@@ -601,7 +588,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </Notice>
       )}
 
-      {/* Atanan sınıf, kredi ve müfredat yılı */}
       <section className="flex flex-wrap items-center justify-between gap-x-10 gap-y-5 rounded-panel bg-panel px-6 py-5">
         <dl className="flex flex-wrap gap-x-12 gap-y-4">
           <div className="flex flex-col-reverse">
@@ -650,7 +636,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </div>
       </section>
 
-      {/* Ders eşleştirmeleri */}
       <section className="space-y-4">
         <h2 className="text-2xl">
           Ders eşleştirmeleri{' '}
@@ -676,7 +661,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                   key={c.id ?? `${c.courseCode}-${idx}`}
                   className="overflow-hidden rounded-panel bg-panel"
                 >
-                  {/* Kaynak → hedef */}
                   <div className="grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
                     <div className="p-5 sm:p-6">
                       <p className="text-sm text-muted">Kaynak ders</p>
@@ -763,7 +747,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Araçlar ve karar */}
                   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-line px-5 py-4 sm:px-6">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button
@@ -878,7 +861,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         )}
       </section>
 
-      {/* Ekranın altında sabit kalan karar özeti */}
       <div className="action-bar gap-x-6 gap-y-3 py-4 pl-6 pr-3 sm:sticky sm:py-3">
         <div className="min-w-0">
           <p className="flex flex-wrap gap-x-5 font-semibold tabular-nums">
@@ -911,7 +893,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Pencere: yeni ders */}
       {isAddCourseModalOpen && !isConcluded && (
         <Modal title="Yeni ders ekle" size="md" onClose={() => setIsAddCourseModalOpen(false)}>
           <form onSubmit={handleAddCourseSubmit} className="space-y-5">
@@ -1049,7 +1030,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* Pencere: benzerlik raporu */}
       {similarityModalData && (
         <Modal
           title="Benzerlik raporu"
@@ -1082,7 +1062,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
           }
         >
           <div className="space-y-6">
-            {/* Aday seçimi */}
             {similarityModalData.results.length > 1 && (
               <Segmented
                 label="Aday seçimi"
@@ -1199,7 +1178,6 @@ export const CommitteeApplicationDetailPage: React.FC = () => {
         </Modal>
       )}
 
-      {/* İşlem bildirimi: sayfanın neresinde olunursa olunsun görünür */}
       {actionFeedback && (
         <div className="fixed inset-x-4 top-2 z-[60] mx-auto !mt-0 max-w-md rounded-2xl shadow-xl shadow-shell/20 lg:top-6">
           <Notice tone={actionFeedback.type === 'error' ? 'bad' : 'ok'}>{actionFeedback.message}</Notice>

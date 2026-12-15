@@ -11,11 +11,9 @@ interface SegmentedProps<T extends string> {
   options: SegmentOption<T>[];
   value: T;
   onChange: (value: T) => void;
-  /** Seçenekler satırı eşit paylaşsın */
   fill?: boolean;
 }
 
-/** Birkaç seçenekten birini seçtiren bölmeli düğme. */
 export function Segmented<T extends string>({
   label,
   options,

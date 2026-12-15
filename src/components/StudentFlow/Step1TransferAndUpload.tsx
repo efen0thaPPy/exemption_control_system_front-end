@@ -85,7 +85,6 @@ export const Step1TransferAndUpload: React.FC<Step1Props> = ({
 
   return (
     <div className="grid w-full grid-cols-1 items-start gap-x-14 gap-y-10 lg:grid-cols-2">
-      {/* Geçiş türü */}
       <section>
         <div className="mb-4 flex items-baseline justify-between gap-4">
           <h2 className="text-2xl">Geçiş türü</h2>
@@ -124,7 +123,6 @@ export const Step1TransferAndUpload: React.FC<Step1Props> = ({
                   </span>
                 </button>
 
-                {/* Önceki öğrenim seçiliyken zorunlu iki soru */}
                 {selected && option.value === 'PREVIOUS_EDUCATION' && (
                   <div className="space-y-5 px-5 pb-6 sm:pl-[3.75rem]">
                     <div className="space-y-2">
@@ -167,7 +165,6 @@ export const Step1TransferAndUpload: React.FC<Step1Props> = ({
         </div>
       </section>
 
-      {/* Transkript */}
       <section className="space-y-4">
         <div className="flex items-baseline justify-between gap-4">
           <h2 className="text-2xl">Transkript</h2>
@@ -228,7 +225,6 @@ export const Step1TransferAndUpload: React.FC<Step1Props> = ({
 
         {analyzeError && <Notice tone="bad">{analyzeError}</Notice>}
 
-        {/* Okunan transkriptin özeti */}
         {transcriptData && (
           <div className="rounded-panel bg-panel p-6">
             <div className="flex items-start justify-between gap-4">

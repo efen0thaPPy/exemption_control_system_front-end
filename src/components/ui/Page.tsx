@@ -29,7 +29,6 @@ const FIGURE_TONES = {
   wait: 'text-wait',
 };
 
-/** Yan yana büyük rakamlar; kart yerine tek bir şerit. */
 export const Figures: React.FC<{ items: Figure[] }> = ({ items }) => (
   <dl className="grid grid-cols-2 gap-x-6 gap-y-5 rounded-panel bg-panel px-6 py-5 sm:flex sm:flex-wrap sm:gap-x-14">
     {items.map((item) => (
@@ -45,7 +44,6 @@ export const Figures: React.FC<{ items: Figure[] }> = ({ items }) => (
   </dl>
 );
 
-/** Liste boşken ya da yüklenemediğinde gösterilen alan. */
 export const EmptyState: React.FC<{ action?: React.ReactNode; children: React.ReactNode }> = ({
   action,
   children,

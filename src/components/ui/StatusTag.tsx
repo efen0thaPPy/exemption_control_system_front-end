@@ -5,7 +5,6 @@ import { Tag } from './Tag';
 
 const ICON = 'h-4 w-4';
 
-/** Tek bir dersin muafiyet kararı. */
 export const ExemptionTag: React.FC<{ status: ExemptionStatus }> = ({ status }) => {
   switch (status) {
     case 'PASSED':
@@ -18,7 +17,6 @@ export const ExemptionTag: React.FC<{ status: ExemptionStatus }> = ({ status }) 
   }
 };
 
-/** Başvurunun genel durumu. */
 export const ApplicationTag: React.FC<{ status: ApplicationStatus; pendingLabel?: string }> = ({
   status,
   pendingLabel = 'Beklemede',

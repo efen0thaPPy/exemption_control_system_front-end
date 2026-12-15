@@ -9,7 +9,6 @@ interface FieldProps {
   children: React.ReactNode;
 }
 
-/** Etiket + form elemanı. Etiket, htmlFor ile eşlenen elemana bağlanır. */
 export const Field: React.FC<FieldProps> = ({ label, htmlFor, hint, className = '', children }) => (
   <div className={`min-w-0 space-y-1.5 ${className}`}>
     <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -55,7 +54,6 @@ interface PdfPickerProps {
   required?: boolean;
 }
 
-/** Tek PDF seçtiren kesik çizgili alan. */
 export const PdfPicker: React.FC<PdfPickerProps> = ({ id, file, onSelect, required }) => (
   <label
     htmlFor={id}

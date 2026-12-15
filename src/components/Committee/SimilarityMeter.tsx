@@ -6,7 +6,6 @@ interface SimilarityMeterProps {
   large?: boolean;
 }
 
-/** Benzerlik yüzdesini büyük rakam ve dolan çubukla gösterir. */
 export const SimilarityMeter: React.FC<SimilarityMeterProps> = ({ label, percent, large = false }) => {
   const value = Math.min(100, Math.max(0, percent || 0));
 

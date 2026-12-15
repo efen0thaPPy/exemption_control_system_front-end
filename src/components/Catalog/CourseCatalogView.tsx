@@ -197,7 +197,6 @@ export const CourseCatalogView: React.FC = () => {
 
       {isAdmin && seedSuccessMsg && <Notice tone="ok">{seedSuccessMsg}</Notice>}
 
-      {/* Süzgeçler */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Segmented
@@ -285,7 +284,6 @@ export const CourseCatalogView: React.FC = () => {
         </div>
       </div>
 
-      {/* Dersler */}
       {isLoading ? (
         <LoadingBlock label="Ders kataloğu yükleniyor..." />
       ) : filteredCourses.length === 0 ? (
@@ -326,7 +324,6 @@ export const CourseCatalogView: React.FC = () => {
         </table>
       )}
 
-      {/* Katalog güncelleme penceresi (yalnızca ADMIN) */}
       {isAdmin && isSeedModalOpen && (
         <Modal title="Katalog güncelle" onClose={() => setIsSeedModalOpen(false)}>
           <form onSubmit={handleSeedSubmit} className="space-y-5">
