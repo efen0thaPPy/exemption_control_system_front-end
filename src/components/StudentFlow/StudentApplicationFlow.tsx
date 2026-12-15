@@ -7,7 +7,9 @@ import { Step2CourseSelection } from './Step2CourseSelection';
 import { Step3ReviewSubmit } from './Step3ReviewSubmit';
 import { ApplicationSuccessModal } from './ApplicationSuccessModal';
 import { useStudentFlow } from '../../context/StudentFlowContext';
-import { RotateCcw, UploadCloud, FileText } from 'lucide-react';
+import { FlowHeader } from './FlowHeader';
+import { PdfPicker } from '../ui/Field';
+import { RotateCcw } from 'lucide-react';
 
 interface StudentApplicationFlowProps {
   onGoToTracking?: (trackingCode: string) => void;
@@ -103,26 +105,28 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
   const hasFormData = Boolean(transcriptFile || transcriptData || selectedCoursesMap.size > 0);
 
   return (
-    <div className="space-y-4 w-full flex-1 flex flex-col">
-      {/* Compact Reset Action when form has data */}
-      {hasFormData && (
-        <div className="flex items-center justify-end">
-          <button
-            onClick={() => {
-              if (confirm('Yüklenen transkript ve yapılan ders seçimleri sıfırlanacaktır. Emin misiniz?')) {
-                handleReset();
-              }
-            }}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors border border-slate-200 dark:border-slate-800 hover:border-rose-200 dark:hover:border-rose-800 shadow-sm"
-          >
-            <RotateCcw className="w-4 h-4" />
-            <span>Formu Sıfırla</span>
-          </button>
-        </div>
-      )}
+    <div className="flex w-full flex-1 flex-col gap-8">
+      <FlowHeader
+        step={currentStep}
+        action={
+          hasFormData && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm('Yüklenen transkript ve yapılan ders seçimleri sıfırlanacaktır. Emin misiniz?')) {
+                  handleReset();
+                }
+              }}
+              className="inline-flex h-9 items-center gap-2 rounded-full bg-shell/60 px-4 text-sm font-semibold text-white transition-colors hover:bg-shell focus-visible:outline-white"
+            >
+              <RotateCcw className="h-4 w-4" />
+              Formu Sıfırla
+            </button>
+          )
+        }
+      />
 
-      {/* Step Content Wrapper */}
-      <div className="flex-1 flex flex-col w-full">
+      <div className="flex w-full flex-1 flex-col">
         {/* Step 1 */}
         {currentStep === 1 && (
           <Step1TransferAndUpload
@@ -181,33 +185,12 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
               submitError={submitError}
             />
           ) : (
-            <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-slate-200 dark:border-slate-800 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-950/70 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-                <FileText className="w-7 h-7" />
-              </div>
-              <h3 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-                Transkript PDF Dosyasını Yeniden Seçin
-              </h3>
-              <div>
-                <input
-                  type="file"
-                  accept="application/pdf"
-                  id="reselect-transcript-file"
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files && e.target.files[0]) {
-                      setTranscriptFile(e.target.files[0]);
-                    }
-                  }}
-                />
-                <label
-                  htmlFor="reselect-transcript-file"
-                  className="cursor-pointer inline-flex items-center gap-2.5 bg-brand-600 hover:bg-brand-700 text-white font-bold py-3 px-7 rounded-xl transition-all shadow-sm"
-                >
-                  <UploadCloud className="w-5 h-5" />
-                  <span>Transkript PDF Seç</span>
-                </label>
-              </div>
+            <div className="mx-auto w-full max-w-lg space-y-4">
+              <h2 className="text-2xl">Transkript PDF dosyasını yeniden seçin</h2>
+              <p className="text-muted">
+                Sayfa yenilendiğinde seçili dosya tarayıcıda tutulmaz. Ders eşleştirmeleriniz duruyor.
+              </p>
+              <PdfPicker id="reselect-transcript-file" file={null} onSelect={setTranscriptFile} />
             </div>
           )
         )}

@@ -1,3 +1,6 @@
+/** Renk değerleri src/index.css içindeki CSS değişkenlerinden gelir (açık + koyu tema). */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 /** @type {import('tailwindcss').Config} */
 export default {
   darkMode: 'class',
@@ -8,23 +11,37 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+        sans: ['Figtree', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Familjen Grotesk"', 'Figtree', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
       colors: {
-        brand: {
-          50: '#f0f5fa',
-          100: '#e1ecf5',
-          200: '#c3daec',
-          300: '#95bede',
-          400: '#619ecb',
-          500: '#3b82b6',
-          600: '#1d5f99',
-          700: '#194c7d',
-          800: '#184167',
-          900: '#183856',
-          950: '#102439',
+        // Yüzeyler
+        ground: token('ground'),
+        panel: token('panel'),
+        raised: token('raised'),
+        line: token('line'),
+        control: token('control'),
+        // Metin
+        ink: token('ink'),
+        muted: token('muted'),
+        // Marka
+        primary: {
+          DEFAULT: token('primary'),
+          hover: token('primary-hover'),
+          on: token('on-primary'),
         },
+        soft: token('soft'),
+        shell: token('shell'),
+        overlay: token('overlay'),
+        snow: token('snow'),
+        brand: token('brand'),
+        // Karar durumları
+        ok: { DEFAULT: token('ok'), soft: token('ok-soft') },
+        bad: { DEFAULT: token('bad'), soft: token('bad-soft') },
+        wait: { DEFAULT: token('wait'), soft: token('wait-soft') },
+      },
+      borderRadius: {
+        panel: '1.25rem',
       },
     },
   },

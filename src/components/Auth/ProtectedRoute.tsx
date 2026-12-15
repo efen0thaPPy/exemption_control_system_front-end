@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import type { StaffRole } from '../../types';
+import { LoadingBlock } from '../ui/Spinner';
 import { AccessDeniedView } from './AccessDeniedView';
 
 interface ProtectedRouteProps {
@@ -17,12 +18,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const location = useLocation();
 
   if (isInitializing) {
-    return (
-      <div className="py-20 text-center text-slate-500 dark:text-slate-400">
-        <div className="w-7 h-7 border-2 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium">Oturum doğrulanıyor...</p>
-      </div>
-    );
+    return <LoadingBlock label="Oturum doğrulanıyor..." />;
   }
 
   if (!isAuthenticated || !user) {

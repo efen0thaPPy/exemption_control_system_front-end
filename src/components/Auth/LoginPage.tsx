@@ -1,18 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  ShieldCheck,
-  User,
-  KeyRound,
-  LogIn,
-  AlertCircle,
-  AlertTriangle,
-  Eye,
-  EyeOff,
-  ArrowLeft,
-} from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, LogIn } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ApiError } from '../../api/apiClient';
+import { Button } from '../ui/Button';
+import { ErciyesScene } from '../ui/Erciyes';
+import { Field } from '../ui/Field';
+import { Notice } from '../ui/Notice';
+import { LoadingBlock } from '../ui/Spinner';
 
 interface LocationState {
   from?: {
@@ -88,146 +83,96 @@ export const LoginPage: React.FC = () => {
   };
 
   if (isInitializing) {
-    return (
-      <div className="py-20 text-center text-slate-500 dark:text-slate-400">
-        <div className="w-7 h-7 border-2 border-brand-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium">Oturum kontrol ediliyor...</p>
-      </div>
-    );
+    return <LoadingBlock label="Oturum kontrol ediliyor..." />;
   }
 
   return (
-    <div className="flex-1 flex items-center justify-center py-6 sm:py-10">
-      <div className="w-full max-w-md space-y-4">
-        <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-800 overflow-hidden">
-          {/* Header */}
-          <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-sm flex-shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-                Personel Girişi
-              </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                Komisyon ve Yönetici Hesapları
-              </p>
-            </div>
-          </div>
+    <div className="my-auto grid w-full overflow-hidden rounded-3xl bg-panel lg:min-h-[36rem] lg:grid-cols-2">
+      {/* Erciyes manzarası */}
+      <div className="bg-winter relative h-40 overflow-hidden text-white lg:h-auto">
+        <p className="relative hidden max-w-xs p-10 font-display text-3xl font-bold leading-tight lg:block">
+          İntibak ve Muafiyet Değerlendirme Sistemi
+        </p>
+        <ErciyesScene className="absolute bottom-0 right-0 h-36 w-auto max-w-none lg:-right-16 lg:h-72" />
+      </div>
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-4">
-            {/* Session expired / 401 redirect notice */}
-            {authNotice && !errorMessage && (
-              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
-                <span>{authNotice}</span>
-              </div>
-            )}
+      <div className="flex flex-col justify-center px-6 py-10 sm:px-12">
+        <h1 className="text-4xl leading-none">Personel girişi</h1>
+        <p className="mt-3 text-muted">Komisyon ve yönetici hesapları içindir.</p>
 
-            {/* Login API error (401 invalid credentials / 403 disabled account / etc.) */}
-            {errorMessage && (
-              <div
-                role="alert"
-                className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-sm flex items-start gap-2.5"
-              >
-                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 flex-shrink-0 mt-0.5" />
-                <div className="space-y-0.5">
-                  <p className="font-semibold">
-                    {errorStatus === 403
-                      ? 'Hesap Erişimi Engellendi'
-                      : errorStatus === 401
-                      ? 'Giriş Başarısız'
-                      : 'Hata'}
-                  </p>
-                  <p className="text-rose-700 dark:text-rose-300">{errorMessage}</p>
-                </div>
-              </div>
-            )}
+        <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          {/* Oturum süresi doldu / 401 yönlendirmesi */}
+          {authNotice && !errorMessage && <Notice tone="wait">{authNotice}</Notice>}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-username"
-                className="block text-sm font-semibold text-slate-700 dark:text-slate-200"
-              >
-                Kullanıcı Adı
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-username"
-                  type="text"
-                  autoComplete="username"
-                  autoFocus
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="Kullanıcı adınız"
-                  required
-                  className="w-full h-10 pl-10 pr-3.5 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                />
-              </div>
-            </div>
+          {/* Giriş hatası (401 hatalı bilgi, 403 kapalı hesap vb.) */}
+          {errorMessage && (
+            <Notice
+              tone="bad"
+              title={
+                errorStatus === 403
+                  ? 'Hesap Erişimi Engellendi'
+                  : errorStatus === 401
+                  ? 'Giriş Başarısız'
+                  : 'Hata'
+              }
+            >
+              <p>{errorMessage}</p>
+            </Notice>
+          )}
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-sm font-semibold text-slate-700 dark:text-slate-200"
-              >
-                Şifre
-              </label>
-              <div className="relative">
-                <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Şifreniz"
-                  required
-                  className="w-full h-10 pl-10 pr-10 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 bg-white dark:bg-slate-950 text-slate-900 dark:text-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
+          <Field label="Kullanıcı adı" htmlFor="login-username">
+            <input
+              id="login-username"
+              type="text"
+              autoComplete="username"
+              autoFocus
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              required
+              className="input h-12"
+            />
+          </Field>
 
-            <div className="pt-1">
+          <Field label="Şifre" htmlFor="login-password">
+            <div className="relative">
+              <input
+                id="login-password"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="input h-12 pr-12"
+              />
               <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full h-10 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 rounded-lg text-sm transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-50"
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Şifreyi gizle' : 'Şifreyi göster'}
+                className="absolute right-1 top-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-muted hover:text-ink"
               >
-                {isSubmitting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Giriş Yapılıyor...</span>
-                  </>
-                ) : (
-                  <>
-                    <LogIn className="w-4 h-4" />
-                    <span>Giriş Yap</span>
-                  </>
-                )}
+                {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
               </button>
             </div>
-          </form>
-        </div>
+          </Field>
 
-        <div className="text-center">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 transition-colors"
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            busy={isSubmitting}
+            icon={<LogIn className="h-5 w-5" />}
+            className="h-12 w-full"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Öğrenci Başvuru Sayfasına Dön</span>
-          </Link>
-        </div>
+            {isSubmitting ? 'Giriş Yapılıyor...' : 'Giriş Yap'}
+          </Button>
+        </form>
+
+        <Link
+          to="/"
+          className="mt-8 inline-flex items-center gap-2 self-start font-medium text-primary underline-offset-4 hover:underline"
+        >
+          <ArrowLeft className="h-5 w-5" />
+          Öğrenci başvuru sayfasına dön
+        </Link>
       </div>
     </div>
   );
