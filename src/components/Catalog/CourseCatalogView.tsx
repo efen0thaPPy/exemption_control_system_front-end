@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Database, Globe, UploadCloud } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { exemptionApi } from '../../api/exemptionApi';
+import { ACADEMIC_YEAR_ERROR, parseAcademicYear } from '../../utils/academicYear';
 import { useAuth } from '../../context/AuthContext';
 import type { CourseType, TransferType } from '../../types';
 import { Button } from '../ui/Button';
@@ -38,7 +39,7 @@ export const CourseCatalogView: React.FC = () => {
   const [seedSuccessMsg, setSeedSuccessMsg] = useState<string | null>(null);
   const [isSeedModalOpen, setIsSeedModalOpen] = useState(false);
   const [seedMode, setSeedMode] = useState<'WEB' | 'PDF'>('WEB');
-  const [seedWebPayload, setSeedWebPayload] = useState('');
+  const [seedYear, setSeedYear] = useState('');
   const [seedPdfFile, setSeedPdfFile] = useState<File | null>(null);
   const [seedError, setSeedError] = useState<string | null>(null);
 
@@ -92,11 +93,11 @@ export const CourseCatalogView: React.FC = () => {
   });
 
   const seedWebMutation = useMutation({
-    mutationFn: (payload: string) => exemptionApi.seedCoursesFromWeb(payload),
+    mutationFn: (academicYear: string) => exemptionApi.seedCoursesFromWeb(academicYear),
     onSuccess: () => {
       setSeedSuccessMsg('Katalog web kaynağından güncellendi.');
       setIsSeedModalOpen(false);
-      setSeedWebPayload('');
+      setSeedYear('');
       setSeedError(null);
       queryClient.invalidateQueries({ queryKey: ['erciyes-courses-catalog'] });
       queryClient.invalidateQueries({ queryKey: ['erciyes-academic-years'] });
@@ -129,11 +130,12 @@ export const CourseCatalogView: React.FC = () => {
     e.preventDefault();
     setSeedError(null);
     if (seedMode === 'WEB') {
-      if (!seedWebPayload.trim()) {
-        setSeedError('Web seeder için geçerli bir değer/URL giriniz.');
+      const academicYear = parseAcademicYear(seedYear);
+      if (!academicYear) {
+        setSeedError(ACADEMIC_YEAR_ERROR);
         return;
       }
-      seedWebMutation.mutate(seedWebPayload.trim());
+      seedWebMutation.mutate(academicYear);
     } else {
       if (!seedPdfFile) {
         setSeedError('Müfredat PDF dosyasını seçiniz.');
@@ -254,7 +256,7 @@ export const CourseCatalogView: React.FC = () => {
           <SearchInput
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Ders adı veya kodu ara..."
+            label="Ders adı veya kodu ara"
             className="col-span-2 sm:col-span-6"
           />
           <select
@@ -344,14 +346,14 @@ export const CourseCatalogView: React.FC = () => {
             {seedError && <Notice tone="bad">{seedError}</Notice>}
 
             {seedMode === 'WEB' ? (
-              <Field label="Kaynak URL / parametre *" htmlFor="catalog-seed-url">
+              <Field label="Akademik yıl *" htmlFor="catalog-seed-year" hint="2025-2026 biçiminde">
                 <input
-                  id="catalog-seed-url"
+                  id="catalog-seed-year"
                   type="text"
-                  value={seedWebPayload}
-                  onChange={(e) => setSeedWebPayload(e.target.value)}
-                  placeholder="https://..."
-                  className="input"
+                  value={seedYear}
+                  onChange={(e) => setSeedYear(e.target.value)}
+                  autoComplete="off"
+                  className="input tabular-nums"
                 />
               </Field>
             ) : (

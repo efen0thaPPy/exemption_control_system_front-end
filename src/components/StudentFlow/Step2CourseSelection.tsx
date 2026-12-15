@@ -16,6 +16,7 @@ import type {
   TransferType 
 } from '../../types';
 import { getTransferTypeLabel, isPassingGrade } from '../../types';
+import { getCourseAgeError } from '../../utils/courseAge';
 import { Button } from '../ui/Button';
 import { Field, SearchInput } from '../ui/Field';
 import { Code } from '../ui/Tag';
@@ -79,7 +80,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         semester: course.semester || '1',
         courseLanguage: course.courseLanguage || 'TURKISH',
         ects: course.ects,
-        grade: course.grade || 'AA',
+        grade: course.grade,
         targetCourseCode: '',
       });
     }
@@ -131,7 +132,20 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
   const missingFiles = Array.from(selectedCoursesMap.keys()).filter(
     (code) => !courseFiles[code]
   );
-  const isValid = selectedCount > 0 && missingTargets.length === 0 && missingFiles.length === 0;
+  const missingGrades = Array.from(selectedCoursesMap.values()).filter((c) => !c.grade);
+  const agedCourses = Array.from(selectedCoursesMap.values()).filter((c) =>
+    getCourseAgeError(
+      c.semester,
+      transferType,
+      erciyesCourses.find((ec) => ec.courseCode === c.targetCourseCode)?.courseType
+    )
+  );
+  const isValid =
+    selectedCount > 0 &&
+    missingGrades.length === 0 &&
+    missingTargets.length === 0 &&
+    agedCourses.length === 0 &&
+    missingFiles.length === 0;
 
   const scope = [
     getTransferTypeLabel(transferType),
@@ -139,7 +153,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
     transferType === 'VERTICAL_TRANSFER' || (transferType === 'PREVIOUS_EDUCATION' && isAssociated)
       ? 'ilk 4 yarıyıl'
       : null,
-    !isFetchingCourses ? `${erciyesCourses.length} hedef ders` : null,
+    !isFetchingCourses ? `${erciyesCourses.length} seçilebilir ders` : null,
   ].filter(Boolean);
 
   return (
@@ -165,7 +179,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                   semester: c.semester || '1',
                   courseLanguage: c.courseLanguage || 'TURKISH',
                   ects: c.ects,
-                  grade: c.grade || 'AA',
+                  grade: c.grade,
                   targetCourseCode: '',
                 });
               });
@@ -191,7 +205,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         <SearchInput
           value={searchTerm}
           onChange={setSearchTerm}
-          placeholder="Ders kodu veya adı ile ara..."
+          label="Ders kodu veya adı ile ara"
           className="flex-1"
         />
         {availableSemesters.length > 0 && (
@@ -220,12 +234,15 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
             (ec) => ec.courseCode === currentConfig?.targetCourseCode
           );
 
-          const effectiveCourseType = currentConfig?.courseType ?? targetCourseObj?.courseType;
           const hasEctsWarning =
             targetCourseObj &&
             course.ects < targetCourseObj.ects &&
-            effectiveCourseType !== 'COMMON_MANDATORY';
+            targetCourseObj.courseType !== 'COMMON_MANDATORY';
           const isFailing = Boolean(course.grade && !isPassingGrade(course.grade));
+          const ageError =
+            currentConfig && !isFetchingCourses
+              ? getCourseAgeError(currentConfig.semester, transferType, targetCourseObj?.courseType)
+              : null;
 
           return (
             <li
@@ -288,9 +305,23 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                     </p>
                   )}
 
+                  {!currentConfig.grade && (
+                    <p className="flex items-start gap-2 font-medium text-bad">
+                      <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" />
+                      Bu dersin notu transkriptten okunamadı. Transkripti yeniden okutun veya dersin seçimini kaldırın.
+                    </p>
+                  )}
+
+                  {ageError && (
+                    <p className="flex items-start gap-2 font-medium text-bad">
+                      <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0" />
+                      {ageError}
+                    </p>
+                  )}
+
                   <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
                     <Field
-                      label="Hedef Erciyes dersi *"
+                      label="Seçilebilir ders *"
                       htmlFor={`target-${course.courseCode}`}
                       hint={targetCourseObj && `${targetCourseObj.ects} AKTS`}
                       className="md:col-span-5"
@@ -303,7 +334,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                         className={`input ${!currentConfig.targetCourseCode ? 'border-wait' : ''}`}
                       >
                         <option value="">
-                          {isFetchingCourses ? 'Yükleniyor...' : 'Hedef ders seçiniz'}
+                          {isFetchingCourses ? 'Yükleniyor...' : 'Ders seçiniz'}
                         </option>
                         {erciyesCourses.map((ec) => (
                           <option key={ec.courseCode} value={ec.courseCode}>
@@ -404,8 +435,12 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
           {selectedCount === 0
             ? 'En az bir ders seçiniz.'
             : !isValid
-            ? missingTargets.length > 0
-              ? `${missingTargets.length} ders için hedef eşleştirmesi eksik.`
+            ? missingGrades.length > 0
+              ? `${missingGrades.length} dersin notu okunamadı.`
+              : missingTargets.length > 0
+              ? `${missingTargets.length} ders için Erciyes dersi seçilmedi.`
+              : agedCourses.length > 0
+              ? `${agedCourses.length} ders 5 yıl kuralına takılıyor.`
               : `${missingFiles.length} ders için içerik PDF yüklenmedi.`
             : `${selectedCount} ders gönderime hazır.`}
         </p>

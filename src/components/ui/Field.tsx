@@ -24,14 +24,14 @@ export const Field: React.FC<FieldProps> = ({ label, htmlFor, hint, className = 
 interface SearchInputProps {
   value: string;
   onChange: (value: string) => void;
-  placeholder: string;
+  label: string;
   className?: string;
 }
 
 export const SearchInput: React.FC<SearchInputProps> = ({
   value,
   onChange,
-  placeholder,
+  label,
   className = '',
 }) => (
   <div className={`relative min-w-0 ${className}`}>
@@ -40,8 +40,8 @@ export const SearchInput: React.FC<SearchInputProps> = ({
       type="text"
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      aria-label={placeholder}
+      aria-label={label}
+      title={label}
       className="input pl-11"
     />
   </div>

@@ -12,6 +12,7 @@ interface SegmentedProps<T extends string> {
   value: T;
   onChange: (value: T) => void;
   fill?: boolean;
+  onTint?: boolean;
 }
 
 export function Segmented<T extends string>({
@@ -20,12 +21,13 @@ export function Segmented<T extends string>({
   value,
   onChange,
   fill = false,
+  onTint = false,
 }: SegmentedProps<T>) {
   return (
     <div
       role="group"
       aria-label={label}
-      className={`flex max-w-full gap-1 overflow-x-auto rounded-full bg-soft p-1 ${fill ? 'w-full' : 'w-fit'}`}
+      className={`flex max-w-full gap-1 overflow-x-auto rounded-full p-1 ${onTint ? 'bg-ground' : 'bg-soft'} ${fill ? 'w-full' : 'w-fit'}`}
     >
       {options.map((option) => {
         const selected = option.value === value;

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Globe, Trash2, UploadCloud } from 'lucide-react';
 import { exemptionApi } from '../../api/exemptionApi';
+import { ACADEMIC_YEAR_ERROR, parseAcademicYear } from '../../utils/academicYear';
 import { Button } from '../ui/Button';
 import { Field, PdfPicker } from '../ui/Field';
 import { Modal } from '../ui/Modal';
@@ -13,7 +14,7 @@ export const AdminSystemToolsSection: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [seedMode, setSeedMode] = useState<'WEB' | 'PDF'>('WEB');
-  const [seedWebPayload, setSeedWebPayload] = useState('');
+  const [seedYear, setSeedYear] = useState('');
   const [seedPdfFile, setSeedPdfFile] = useState<File | null>(null);
   const [seedFeedback, setSeedFeedback] = useState<{
     type: 'success' | 'error';
@@ -32,9 +33,9 @@ export const AdminSystemToolsSection: React.FC = () => {
   });
 
   const seedWebMutation = useMutation({
-    mutationFn: (payload: string) => exemptionApi.seedCoursesFromWeb(payload),
+    mutationFn: (academicYear: string) => exemptionApi.seedCoursesFromWeb(academicYear),
     onSuccess: () => {
-      setSeedWebPayload('');
+      setSeedYear('');
       setSeedFeedback({
         type: 'success',
         message: 'Erciyes ders kataloğu web kaynağından başarıyla güncellendi.',
@@ -107,14 +108,15 @@ export const AdminSystemToolsSection: React.FC = () => {
     setSeedFeedback(null);
 
     if (seedMode === 'WEB') {
-      if (!seedWebPayload.trim()) {
+      const academicYear = parseAcademicYear(seedYear);
+      if (!academicYear) {
         setSeedFeedback({
           type: 'error',
-          message: 'Web seeder için geçerli bir URL veya parametre giriniz.',
+          message: ACADEMIC_YEAR_ERROR,
         });
         return;
       }
-      seedWebMutation.mutate(seedWebPayload.trim());
+      seedWebMutation.mutate(academicYear);
     } else {
       if (!seedPdfFile) {
         setSeedFeedback({
@@ -166,14 +168,14 @@ export const AdminSystemToolsSection: React.FC = () => {
           )}
 
           {seedMode === 'WEB' ? (
-            <Field label="Kaynak URL / parametre *" htmlFor="admin-seed-url">
+            <Field label="Akademik yıl *" htmlFor="admin-seed-year" hint="2025-2026 biçiminde">
               <input
-                id="admin-seed-url"
+                id="admin-seed-year"
                 type="text"
-                value={seedWebPayload}
-                onChange={(e) => setSeedWebPayload(e.target.value)}
-                placeholder="https://..."
-                className="input"
+                value={seedYear}
+                onChange={(e) => setSeedYear(e.target.value)}
+                autoComplete="off"
+                className="input tabular-nums"
               />
             </Field>
           ) : (

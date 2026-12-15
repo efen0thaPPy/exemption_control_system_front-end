@@ -100,7 +100,7 @@ export const CommitteeApplicationsListPage: React.FC = () => {
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="İsim, takip kodu veya üniversite ara..."
+          label="İsim, takip kodu veya üniversite ara"
           className="flex-1"
         />
         <Segmented

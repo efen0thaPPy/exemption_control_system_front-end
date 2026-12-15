@@ -207,7 +207,7 @@ export const AdminUsersSection: React.FC = () => {
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="Kullanıcı adı veya ad soyad ara..."
+          label="Kullanıcı adı veya ad soyad ara"
           className="flex-1"
         />
         <Segmented
@@ -338,7 +338,6 @@ export const AdminUsersSection: React.FC = () => {
                 required
                 value={newFullName}
                 onChange={(e) => setNewFullName(e.target.value)}
-                placeholder="Örn: Dr. Ahmet Yılmaz"
                 className="input"
               />
             </Field>
@@ -351,7 +350,6 @@ export const AdminUsersSection: React.FC = () => {
                 autoComplete="off"
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="Örn: ahmet.yilmaz"
                 className="input"
               />
             </Field>
