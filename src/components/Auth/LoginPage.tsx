@@ -88,7 +88,6 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="my-auto grid w-full overflow-hidden rounded-3xl bg-panel lg:min-h-[36rem] lg:grid-cols-2">
-      {/* Erciyes manzarası */}
       <div className="bg-winter relative h-40 overflow-hidden text-white lg:h-auto">
         <p className="relative hidden max-w-xs p-10 font-display text-3xl font-bold leading-tight lg:block">
           İntibak ve Muafiyet Değerlendirme Sistemi
@@ -101,10 +100,8 @@ export const LoginPage: React.FC = () => {
         <p className="mt-3 text-muted">Komisyon ve yönetici hesapları içindir.</p>
 
         <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-          {/* Oturum süresi doldu / 401 yönlendirmesi */}
           {authNotice && !errorMessage && <Notice tone="wait">{authNotice}</Notice>}
 
-          {/* Giriş hatası (401 hatalı bilgi, 403 kapalı hesap vb.) */}
           {errorMessage && (
             <Notice
               tone="bad"

@@ -144,7 +144,6 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
 
   return (
     <div className="w-full space-y-6">
-      {/* Özet ve toplu seçim */}
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <p className="font-display text-2xl font-bold tabular-nums">
@@ -188,7 +187,6 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         </div>
       </div>
 
-      {/* Arama ve yarıyıl */}
       <div className="flex flex-col gap-3 sm:flex-row">
         <SearchInput
           value={searchTerm}
@@ -213,7 +211,6 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         )}
       </div>
 
-      {/* Dersler */}
       <ul className="space-y-2">
         {filteredCourses.map((course) => {
           const isSelected = selectedCoursesMap.has(course.courseCode);
@@ -282,7 +279,6 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                 )}
               </button>
 
-              {/* Seçilen dersin eşleştirme ayarları */}
               {isSelected && currentConfig && (
                 <div className="space-y-4 px-4 pb-5 sm:pl-16 sm:pr-5">
                   {isFailing && (
@@ -391,7 +387,6 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         })}
       </ul>
 
-      {/* Ekranın altında sabit kalan ilerleme çubuğu */}
       <div className="action-bar sticky gap-3 p-3">
         <button
           type="button"

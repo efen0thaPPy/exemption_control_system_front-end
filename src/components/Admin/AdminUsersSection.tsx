@@ -203,7 +203,6 @@ export const AdminUsersSection: React.FC = () => {
         </div>
       </div>
 
-      {/* Süzgeçler */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <SearchInput
           value={searchQuery}
@@ -232,7 +231,6 @@ export const AdminUsersSection: React.FC = () => {
         </select>
       </div>
 
-      {/* Hesaplar */}
       {isError ? (
         <EmptyState
           action={
@@ -328,7 +326,6 @@ export const AdminUsersSection: React.FC = () => {
         </table>
       )}
 
-      {/* Yeni personel */}
       {isCreateModalOpen && (
         <Modal title="Yeni personel" closeOnBackdrop onClose={() => setIsCreateModalOpen(false)}>
           <form onSubmit={handleCreateSubmit} className="space-y-5">
@@ -428,7 +425,6 @@ export const AdminUsersSection: React.FC = () => {
         </Modal>
       )}
 
-      {/* Devre dışı bırakma onayı */}
       {confirmDisableUser && (
         <Modal
           title="Hesap devre dışı bırakılsın mı?"

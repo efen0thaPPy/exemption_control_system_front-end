@@ -23,7 +23,6 @@ interface NavbarProps {
 
 interface NavItem {
   to: string;
-  /** Alt sayfalarda da seçili görünmesi için eşlenen yol öneki */
   match: string;
   label: string;
   shortLabel: string;
@@ -55,7 +54,6 @@ const ADMIN_ITEM: NavItem = {
 const ICON_BUTTON =
   'inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-snow';
 
-/** Geniş ekranda sol kenar menüsü, dar ekranda üst şerit + alt sekme çubuğu. */
 export const Navbar: React.FC<NavbarProps> = ({ isDarkMode, onToggleDarkMode }) => {
   const location = useLocation();
   const { user, isAuthenticated, isAdmin, isStaff, isInitializing, logout } = useAuth();
@@ -91,7 +89,6 @@ export const Navbar: React.FC<NavbarProps> = ({ isDarkMode, onToggleDarkMode }) 
 
   return (
     <>
-      {/* Geniş ekran: kenar menüsü */}
       <aside className="sticky top-0 hidden h-screen w-[17.5rem] flex-shrink-0 flex-col overflow-y-auto bg-shell px-4 py-6 text-white lg:flex">
         <Link
           to="/"
@@ -156,7 +153,6 @@ export const Navbar: React.FC<NavbarProps> = ({ isDarkMode, onToggleDarkMode }) 
         </div>
       </aside>
 
-      {/* Dar ekran: üst şerit */}
       <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-shell px-4 text-white lg:hidden">
         <Link to="/" className="flex min-w-0 items-center gap-2.5 focus-visible:outline-snow">
           <PeakMark className="h-9 w-9 flex-shrink-0" />
@@ -196,7 +192,6 @@ export const Navbar: React.FC<NavbarProps> = ({ isDarkMode, onToggleDarkMode }) 
         </div>
       </header>
 
-      {/* Dar ekran: alt sekmeler */}
       <nav
         aria-label="Ana menü"
         className="fixed inset-x-0 bottom-0 z-40 flex bg-shell px-1 pb-[env(safe-area-inset-bottom)] text-white lg:hidden"

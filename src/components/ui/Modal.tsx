@@ -4,12 +4,9 @@ import { X } from 'lucide-react';
 interface ModalProps {
   title: React.ReactNode;
   subtitle?: React.ReactNode;
-  /** Başlığın sağındaki ek düğmeler */
   actions?: React.ReactNode;
   footer?: React.ReactNode;
-  /** Verilmezse pencere yalnızca içindeki düğmelerle kapanır */
   onClose?: () => void;
-  /** Arka plana tıklayınca kapansın mı */
   closeOnBackdrop?: boolean;
   size?: 'sm' | 'md' | 'lg';
   children?: React.ReactNode;
@@ -21,7 +18,6 @@ const SIZES = {
   lg: 'max-w-6xl',
 };
 
-/** Tüm pencerelerin ortak çerçevesi; telefonda ekranın altına yaslanır. */
 export const Modal: React.FC<ModalProps> = ({
   title,
   subtitle,

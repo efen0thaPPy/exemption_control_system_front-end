@@ -96,7 +96,6 @@ export const CommitteeApplicationsListPage: React.FC = () => {
         ]}
       />
 
-      {/* Süzgeçler */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <SearchInput
           value={searchQuery}
@@ -127,7 +126,6 @@ export const CommitteeApplicationsListPage: React.FC = () => {
         </select>
       </div>
 
-      {/* Başvurular */}
       {isError ? (
         <EmptyState
           action={

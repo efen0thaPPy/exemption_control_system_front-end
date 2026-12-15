@@ -26,7 +26,6 @@ export const Tag: React.FC<TagProps> = ({ tone = 'neutral', icon, className = ''
   </span>
 );
 
-/** Ders kodu ve takip kodu gibi kısa kimlikler. */
 export const Code: React.FC<{ className?: string; children: React.ReactNode }> = ({
   className = '',
   children,

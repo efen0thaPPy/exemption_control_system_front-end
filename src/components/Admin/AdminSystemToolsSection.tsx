@@ -129,7 +129,6 @@ export const AdminSystemToolsSection: React.FC = () => {
 
   return (
     <div className="grid grid-cols-1 items-start gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      {/* Müfredat aktarımı */}
       <section className="space-y-5">
         <div>
           <h2 className="text-2xl">Müfredat kataloğunu güncelle</h2>
@@ -191,7 +190,6 @@ export const AdminSystemToolsSection: React.FC = () => {
         </form>
       </section>
 
-      {/* Vektör deposu bakımı */}
       <section className="space-y-5">
         <div>
           <h2 className="text-2xl">Vektör deposunu temizle</h2>
@@ -225,7 +223,6 @@ export const AdminSystemToolsSection: React.FC = () => {
         </Button>
       </section>
 
-      {/* Silme onayı */}
       {isTruncateModalOpen && (
         <Modal
           title="Vektör deposu temizlensin mi?"

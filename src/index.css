@@ -3,7 +3,6 @@
 @tailwind utilities;
 
 @layer base {
-  /* Açık tema: karlı zirve */
   :root {
     color-scheme: light;
     --ground: 255 255 255;
@@ -29,7 +28,6 @@
     --wait-soft: 253 239 207;
   }
 
-  /* Koyu tema: aynı dağ, gece */
   .dark {
     color-scheme: dark;
     --ground: 10 16 38;
@@ -56,7 +54,7 @@
   }
 
   html {
-    font-size: clamp(16px, 0.45vw + 9.5px, 22px);
+    font-size: clamp(16px, max(0.45vw + 9.5px, min(1.0685vw, 2.4vh)), 44px);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -87,14 +85,12 @@
 }
 
 @layer components {
-  /* Erciyes çiziminin arkasındaki kış göğü; soldaki lacivert, üstündeki beyaz yazıyı okunur tutar */
   .bg-winter {
     background:
       linear-gradient(90deg, #1f3685 0%, rgb(31 54 133 / 0.75) 30%, rgb(31 54 133 / 0) 65%),
       linear-gradient(#1f3685 0%, #3c61b4 45%, #9dbbe8 85%, #d3e2f7 100%);
   }
 
-  /* Metin kutusu ve açılır listelerin ortak görünümü */
   .input {
     @apply h-11 w-full min-w-0 rounded-xl border border-control bg-raised px-3.5 text-base text-ink transition-colors;
     @apply placeholder:text-muted/80 hover:border-primary disabled:cursor-not-allowed disabled:opacity-55;
@@ -108,13 +104,11 @@
     background-size: 1.15rem;
   }
 
-  /* Uzun listelerin altında duran karar çubuğu (üstteki sticky ile sabitlenir) */
   .action-bar {
     @apply bottom-20 z-20 flex flex-wrap items-center justify-between rounded-3xl bg-shell text-white shadow-xl shadow-shell/30 lg:bottom-6;
     @apply dark:bg-raised dark:shadow-black/60 dark:ring-1 dark:ring-control;
   }
 
-  /* Tablolar: kutu yerine kalın üst çizgi ve ince satır araları */
   .data-table {
     @apply w-full border-t-2 border-ink text-left;
   }
@@ -128,7 +122,6 @@
   }
 }
 
-/* Telefonda tablo satırları alt alta okunur; başlık her hücrenin data-label değerinden gelir */
 @media (max-width: 640px) {
   .data-table thead {
     @apply sr-only;

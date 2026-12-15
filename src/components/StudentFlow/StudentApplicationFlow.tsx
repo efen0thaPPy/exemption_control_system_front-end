@@ -49,7 +49,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
   const isTransferConfigComplete =
     transferType !== 'PREVIOUS_EDUCATION' || (isGraduated !== null && isAssociated !== null);
 
-  // Re-fetch Erciyes courses whenever transferType, isGraduated, or isAssociated changes
   const {
     data: erciyesCourses = [],
     isFetching: isFetchingCourses,
@@ -71,7 +70,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
     enabled: isTransferConfigComplete,
   });
 
-  // Clear previously selected targetCourseCode if the newly filtered course list no longer includes it
   useEffect(() => {
     if (!isTransferConfigComplete || isFetchingCourses || !isCoursesFetched) return;
     const validCodes = new Set(erciyesCourses.map((ec) => ec.courseCode));
@@ -88,7 +86,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
     });
   }, [erciyesCourses, isTransferConfigComplete, isFetchingCourses, isCoursesFetched, setSelectedCoursesMap]);
 
-  // Query active academic year (read-only informational display; backend auto-assigns on submission)
   const { data: activeAcademicYear } = useQuery({
     queryKey: ['academic-year-active'],
     queryFn: () => exemptionApi.getMaxAcademicYear(),
@@ -127,7 +124,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
       />
 
       <div className="flex w-full flex-1 flex-col">
-        {/* Step 1 */}
         {currentStep === 1 && (
           <Step1TransferAndUpload
             transferType={transferType}
@@ -148,7 +144,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
           />
         )}
 
-        {/* Step 2 */}
         {currentStep === 2 && transcriptData && (
           <Step2CourseSelection
             parsedCourses={transcriptData.transcriptCourses || []}
@@ -166,7 +161,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
           />
         )}
 
-        {/* Step 3 */}
         {currentStep === 3 && transcriptData && (
           transcriptFile ? (
             <Step3ReviewSubmit
@@ -196,7 +190,6 @@ export const StudentApplicationFlow: React.FC<StudentApplicationFlowProps> = ({
         )}
       </div>
 
-      {/* Success Modal */}
       {submissionSuccessData && (
         <ApplicationSuccessModal
           data={submissionSuccessData}

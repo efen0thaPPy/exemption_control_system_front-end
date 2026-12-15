@@ -20,7 +20,7 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       refetchOnWindowFocus: false,
-      staleTime: 1000 * 60 * 2, // 2 minutes
+      staleTime: 1000 * 60 * 2,
       retry: (failureCount, error) => {
         if (
           error instanceof ApiError &&
@@ -37,7 +37,6 @@ const queryClient = new QueryClient({
 function MainLayout() {
   const { forbiddenAlert, clearForbiddenAlert } = useAuth();
 
-  // Dark Mode State
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('theme');
@@ -69,7 +68,6 @@ function MainLayout() {
       />
 
       <main className="mx-auto flex w-full min-w-0 max-w-[84rem] flex-1 flex-col px-4 pb-28 pt-6 sm:px-8 lg:px-12 lg:pb-12 lg:pt-10">
-        {/* Yetkisi yetmeyen oturum için genel 403 uyarısı (oturumu kapatmaz) */}
         {forbiddenAlert && (
           <Notice
             tone="bad"
@@ -83,18 +81,15 @@ function MainLayout() {
         )}
 
         <Routes>
-          {/* Public student routes */}
           <Route path="/" element={<StudentApplicationFlow />} />
           <Route path="/basvuru" element={<Navigate to="/" replace />} />
           <Route path="/sorgula" element={<TrackApplicationView />} />
           <Route path="/sorgula/:trackingCode" element={<TrackApplicationView />} />
           <Route path="/katalog" element={<CourseCatalogView />} />
 
-          {/* Authentication route */}
           <Route path="/giris" element={<LoginPage />} />
           <Route path="/login" element={<Navigate to="/giris" replace />} />
 
-          {/* Staff routes (COMMITTEE or ADMIN) */}
           <Route
             path="/komisyon"
             element={
@@ -112,7 +107,6 @@ function MainLayout() {
             }
           />
 
-          {/* Admin-only routes (ADMIN) */}
           <Route
             path="/admin"
             element={

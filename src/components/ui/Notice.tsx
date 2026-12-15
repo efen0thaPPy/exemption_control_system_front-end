@@ -19,7 +19,6 @@ const TONES: Record<NoticeTone, { box: string; icon: React.ReactNode }> = {
   wait: { box: 'bg-wait-soft text-wait', icon: <AlertTriangle className="h-5 w-5" /> },
 };
 
-/** Sayfa içi bilgi, uyarı ve hata şeridi. */
 export const Notice: React.FC<NoticeProps> = ({
   tone,
   title,

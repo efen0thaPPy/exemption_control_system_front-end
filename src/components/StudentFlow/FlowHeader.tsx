@@ -24,7 +24,6 @@ interface FlowHeaderProps {
   action?: React.ReactNode;
 }
 
-/** Başvuru akışının başlığı: Erciyes'e tırmanan üç duraklı rota. */
 export const FlowHeader: React.FC<FlowHeaderProps> = ({ step, action }) => {
   const current = STEPS[step - 1];
 
@@ -42,7 +41,7 @@ export const FlowHeader: React.FC<FlowHeaderProps> = ({ step, action }) => {
       >
         <div className="max-w-sm">
           <p className="font-medium text-white/85">
-            {step}. durak: {current.name}
+            {step}. Durak: {current.name}
           </p>
           <h1 className={`mt-1 leading-none ${step === 1 ? 'text-4xl sm:text-5xl' : 'text-4xl'}`}>
             {current.title}

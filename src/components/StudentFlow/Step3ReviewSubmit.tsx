@@ -58,7 +58,6 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
 
   return (
     <div className="w-full space-y-10">
-      {/* Başvuru özeti */}
       <section className="grid gap-8 rounded-panel bg-panel p-6 sm:p-8 lg:grid-cols-[minmax(0,1fr)_auto]">
         <div className="min-w-0">
           <h2 className="break-words text-3xl">
@@ -97,7 +96,6 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
         </dl>
       </section>
 
-      {/* Eşleştirmeler */}
       <section className="space-y-4">
         <h2 className="text-2xl">Seçilen dersler ve eşleştirmeler</h2>
         <table className="data-table">

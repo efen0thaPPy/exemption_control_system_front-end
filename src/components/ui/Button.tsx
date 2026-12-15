@@ -8,7 +8,6 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
   icon?: React.ReactNode;
-  /** true iken ikon yerine dönen gösterge çizilir */
   busy?: boolean;
 }
 
