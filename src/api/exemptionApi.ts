@@ -139,13 +139,17 @@ export const exemptionApi = {
   async validateApplication(
     dto: ApplicationRequestDto,
     transcriptFile: File,
-    courseFiles: Record<string, File>
+    courseFiles: Record<string, File>,
+    combinedCourseFile?: File | null
   ): Promise<ValidateResponseDto> {
     const formData = new FormData();
 
     const jsonBlob = new Blob([JSON.stringify(dto)], { type: 'application/json' });
     formData.append('applicationRequestDto', jsonBlob);
     formData.append('transcriptFile', transcriptFile);
+    if (combinedCourseFile) {
+      formData.append('combinedCourseFile', combinedCourseFile);
+    }
 
     for (const [courseCode, file] of Object.entries(courseFiles)) {
       if (file) {
@@ -172,13 +176,17 @@ export const exemptionApi = {
   async submitApplication(
     dto: ApplicationRequestDto,
     transcriptFile: File,
-    courseFiles: Record<string, File>
+    courseFiles: Record<string, File>,
+    combinedCourseFile?: File | null
   ): Promise<ApplicationUserResponseDto> {
     const formData = new FormData();
 
     const jsonBlob = new Blob([JSON.stringify(dto)], { type: 'application/json' });
     formData.append('applicationRequestDto', jsonBlob);
     formData.append('transcriptFile', transcriptFile);
+    if (combinedCourseFile) {
+      formData.append('combinedCourseFile', combinedCourseFile);
+    }
 
     for (const [courseCode, file] of Object.entries(courseFiles)) {
       if (file) {

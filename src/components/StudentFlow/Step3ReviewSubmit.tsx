@@ -20,6 +20,7 @@ interface Step3Props {
   academicYear?: string;
   selectedCourses: SelectedCourseRequestDto[];
   courseFiles: Record<string, File>;
+  combinedCourseFile: File | null;
   erciyesCourses: ErciyesCourseResponseDto[];
   onBack: () => void;
   onSubmit: () => void;
@@ -43,6 +44,7 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
   academicYear,
   selectedCourses,
   courseFiles,
+  combinedCourseFile,
   erciyesCourses,
   onBack,
   onSubmit,
@@ -111,7 +113,7 @@ export const Step3ReviewSubmit: React.FC<Step3Props> = ({
           <tbody>
             {selectedCourses.map((course) => {
               const targetObj = getTargetCourseInfo(course.targetCourseCode);
-              const file = courseFiles[course.courseCode];
+              const file = courseFiles[course.courseCode] ?? combinedCourseFile;
               const passing = isPassingGrade(course.grade);
 
               return (

@@ -9,6 +9,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import type { 
+  ContentMode,
   CourseType, 
   ErciyesCourseResponseDto, 
   SelectedCourseRequestDto, 
@@ -18,8 +19,12 @@ import type {
 import { getTransferTypeLabel, isPassingGrade } from '../../types';
 import { getCourseAgeError } from '../../utils/courseAge';
 import { Button } from '../ui/Button';
-import { Field, SearchInput } from '../ui/Field';
+import { Field, PdfPicker, SearchInput } from '../ui/Field';
+import { Notice } from '../ui/Notice';
+import { Segmented } from '../ui/Segmented';
 import { Code } from '../ui/Tag';
+
+const MAX_PDF_SIZE = 25 * 1024 * 1024;
 
 interface Step2Props {
   parsedCourses: TranscriptCourses[];
@@ -27,6 +32,13 @@ interface Step2Props {
   setSelectedCoursesMap: React.Dispatch<React.SetStateAction<Map<string, SelectedCourseRequestDto>>>;
   courseFiles: Record<string, File>;
   setCourseFiles: React.Dispatch<React.SetStateAction<Record<string, File>>>;
+  contentMode: ContentMode;
+  setContentMode: (mode: ContentMode) => void;
+  combinedCourseFile: File | null;
+  setCombinedCourseFile: (file: File | null) => void;
+  coursesWithoutContent: string[];
+  isCheckingContents: boolean;
+  contentCheckError: string | null;
   erciyesCourses: ErciyesCourseResponseDto[];
   isFetchingCourses?: boolean;
   transferType: TransferType;
@@ -42,6 +54,13 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
   setSelectedCoursesMap,
   courseFiles,
   setCourseFiles,
+  contentMode,
+  setContentMode,
+  combinedCourseFile,
+  setCombinedCourseFile,
+  coursesWithoutContent,
+  isCheckingContents,
+  contentCheckError,
   erciyesCourses,
   isFetchingCourses = false,
   transferType,
@@ -125,13 +144,27 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
     setCourseFiles(nextFiles);
   };
 
+  const handleCombinedFile = (file: File) => {
+    if (file.type !== 'application/pdf') {
+      alert('Ders içerikleri sadece PDF formatında olmalıdır.');
+      return;
+    }
+    if (file.size > MAX_PDF_SIZE) {
+      alert('PDF en fazla 25 MB olabilir.');
+      return;
+    }
+    setCombinedCourseFile(file);
+  };
+
+  const isCombined = contentMode === 'COMBINED';
   const selectedCount = selectedCoursesMap.size;
   const missingTargets = Array.from(selectedCoursesMap.values()).filter(
     (c) => !c.targetCourseCode
   );
   const missingFiles = Array.from(selectedCoursesMap.keys()).filter(
-    (code) => !courseFiles[code]
+    (code) => !courseFiles[code] && (!isCombined || coursesWithoutContent.includes(code))
   );
+  const isCombinedFileMissing = isCombined && !combinedCourseFile;
   const missingGrades = Array.from(selectedCoursesMap.values()).filter((c) => !c.grade);
   const agedCourses = Array.from(selectedCoursesMap.values()).filter((c) =>
     getCourseAgeError(
@@ -145,6 +178,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
     missingGrades.length === 0 &&
     missingTargets.length === 0 &&
     agedCourses.length === 0 &&
+    !isCombinedFileMissing &&
     missingFiles.length === 0;
 
   const scope = [
@@ -201,6 +235,43 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         </div>
       </div>
 
+      <section className="space-y-4 rounded-panel bg-panel p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+          <div>
+            <h2 className="text-xl">Ders içerikleri</h2>
+            <p className="mt-0.5 text-muted">
+              {isCombined
+                ? 'Tüm derslerin içeriği tek PDF’te. Her dersin bölümü otomatik bulunur.'
+                : 'Seçtiğiniz her ders için ayrı bir PDF yükleyin.'}
+            </p>
+          </div>
+          <Segmented
+            label="Ders içeriği yükleme biçimi"
+            onTint
+            value={contentMode}
+            onChange={setContentMode}
+            options={[
+              { value: 'SEPARATE', label: 'Ayrı PDF’ler' },
+              { value: 'COMBINED', label: 'Tek PDF' },
+            ]}
+          />
+        </div>
+
+        {isCombined && (
+          <PdfPicker id="combined-course-file" file={combinedCourseFile} onSelect={handleCombinedFile} />
+        )}
+
+        {isCombined && contentCheckError && <Notice tone="bad">{contentCheckError}</Notice>}
+
+        {isCombined && missingFiles.length > 0 && (
+          <Notice tone="wait">
+            {missingFiles.length === selectedCount
+              ? 'Bu PDF’te seçtiğiniz derslerin içeriği bulunamadı. PDF taranmış bir belge olabilir. Başka bir PDF seçin veya ayrı PDF yükleyin.'
+              : `${missingFiles.length} dersin içeriği bu PDF’te bulunamadı. Aşağıda bu dersler için ayrı PDF yükleyin.`}
+          </Notice>
+        )}
+      </section>
+
       <div className="flex flex-col gap-3 sm:flex-row">
         <SearchInput
           value={searchTerm}
@@ -230,6 +301,8 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
           const isSelected = selectedCoursesMap.has(course.courseCode);
           const currentConfig = selectedCoursesMap.get(course.courseCode);
           const currentFile = courseFiles[course.courseCode];
+          const isContentMissing = isCombined && coursesWithoutContent.includes(course.courseCode);
+          const showFileField = !isCombined || isContentMissing || Boolean(currentFile);
           const targetCourseObj = erciyesCourses.find(
             (ec) => ec.courseCode === currentConfig?.targetCourseCode
           );
@@ -324,7 +397,7 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                       label="Seçilebilir ders *"
                       htmlFor={`target-${course.courseCode}`}
                       hint={targetCourseObj && `${targetCourseObj.ects} AKTS`}
-                      className="md:col-span-5"
+                      className={showFileField ? 'md:col-span-5' : 'md:col-span-8'}
                     >
                       <select
                         id={`target-${course.courseCode}`}
@@ -350,51 +423,59 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                       )}
                     </Field>
 
-                    <Field
-                      label="Ders içeriği (PDF) *"
-                      htmlFor={`syllabus-${course.courseCode}`}
-                      className="md:col-span-4"
-                    >
-                      {currentFile ? (
-                        <div className="flex h-11 items-center gap-2 rounded-xl bg-ok-soft pl-3.5 pr-1 text-ok">
-                          <FileText className="h-5 w-5 flex-shrink-0" />
-                          <span className="min-w-0 flex-1 truncate font-medium" title={currentFile.name}>
-                            {currentFile.name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleFileUpload(course.courseCode, null)}
-                            className="flex-shrink-0 rounded-lg p-2 hover:bg-ink/10"
-                            title="Dosyayı Kaldır"
-                            aria-label="Dosyayı Kaldır"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="relative flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-control bg-raised font-medium text-primary transition-colors focus-within:border-primary hover:border-primary">
-                          <Upload className="h-5 w-5" />
-                          PDF Seç
-                          <input
-                            id={`syllabus-${course.courseCode}`}
-                            type="file"
-                            accept="application/pdf"
-                            onChange={(e) => {
-                              if (e.target.files && e.target.files[0]) {
-                                handleFileUpload(course.courseCode, e.target.files[0]);
-                              }
-                            }}
-                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                          />
-                        </div>
-                      )}
-                    </Field>
+                    {showFileField && (
+                      <Field
+                        label="Ders içeriği (PDF) *"
+                        htmlFor={`syllabus-${course.courseCode}`}
+                        className="md:col-span-4"
+                      >
+                        {currentFile ? (
+                          <div className="flex h-11 items-center gap-2 rounded-xl bg-ok-soft pl-3.5 pr-1 text-ok">
+                            <FileText className="h-5 w-5 flex-shrink-0" />
+                            <span className="min-w-0 flex-1 truncate font-medium" title={currentFile.name}>
+                              {currentFile.name}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleFileUpload(course.courseCode, null)}
+                              className="flex-shrink-0 rounded-lg p-2 hover:bg-ink/10"
+                              title="Dosyayı Kaldır"
+                              aria-label="Dosyayı Kaldır"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="relative flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-control bg-raised font-medium text-primary transition-colors focus-within:border-primary hover:border-primary">
+                            <Upload className="h-5 w-5" />
+                            PDF Seç
+                            <input
+                              id={`syllabus-${course.courseCode}`}
+                              type="file"
+                              accept="application/pdf"
+                              onChange={(e) => {
+                                if (e.target.files && e.target.files[0]) {
+                                  handleFileUpload(course.courseCode, e.target.files[0]);
+                                }
+                              }}
+                              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            />
+                          </div>
+                        )}
+                        {isContentMissing && !currentFile && (
+                          <p className="flex items-center gap-2 text-sm font-medium text-wait">
+                            <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                            Ortak PDF’te bulunamadı
+                          </p>
+                        )}
+                      </Field>
+                    )}
 
                     <Field
                       label="Ders türü"
                       hint="isteğe bağlı"
                       htmlFor={`type-${course.courseCode}`}
-                      className="md:col-span-3"
+                      className={showFileField ? 'md:col-span-3' : 'md:col-span-4'}
                     >
                       <select
                         id={`type-${course.courseCode}`}
@@ -441,17 +522,21 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
               ? `${missingTargets.length} ders için Erciyes dersi seçilmedi.`
               : agedCourses.length > 0
               ? `${agedCourses.length} ders 5 yıl kuralına takılıyor.`
+              : isCombinedFileMissing
+              ? 'Ders içeriklerinin olduğu PDF yüklenmedi.'
               : `${missingFiles.length} ders için içerik PDF yüklenmedi.`
+            : isCheckingContents
+            ? 'Dersler PDF’te aranıyor...'
             : `${selectedCount} ders gönderime hazır.`}
         </p>
 
         <button
           type="button"
           onClick={onNext}
-          disabled={!isValid}
+          disabled={!isValid || isCheckingContents}
           className="inline-flex h-11 items-center gap-2 rounded-full bg-snow px-6 font-semibold text-shell transition-opacity hover:opacity-90 focus-visible:outline-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/70"
         >
-          Özete Geç
+          {isCheckingContents ? 'Kontrol Ediliyor...' : 'Özete Geç'}
           <ArrowRight className="h-5 w-5" />
         </button>
       </div>
