@@ -1,13 +1,9 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import {
-  FileText,
-  X,
-  Download,
-  ExternalLink,
-  AlertCircle,
-  RefreshCw,
-} from 'lucide-react';
+import { Download, ExternalLink, RefreshCw, X } from 'lucide-react';
 import { ApiError } from '../../api/apiClient';
+import { Button } from '../ui/Button';
+import { Notice } from '../ui/Notice';
+import { LoadingBlock } from '../ui/Spinner';
 
 export interface PdfPreviewRequest {
   title: string;
@@ -112,94 +108,73 @@ const PdfViewerModalContent: React.FC<{
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 !mt-0 flex items-center justify-center bg-overlay/80 sm:p-6"
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 w-full max-w-5xl h-[88vh] flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-label={request.title}
+        className="flex h-full w-full max-w-6xl flex-col overflow-hidden bg-ground shadow-2xl sm:h-[92vh] sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-950/70 text-brand-600 dark:text-brand-400 flex items-center justify-center flex-shrink-0">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                {request.title}
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono truncate">
-                {request.filename}
-              </p>
-            </div>
+        <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="min-w-0">
+            <h2 className="truncate text-xl">{request.title}</h2>
+            <p className="truncate text-sm text-muted">{request.filename}</p>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
+          <div className="flex flex-shrink-0 items-center gap-2">
             {blobUrl && (
               <>
-                <button
-                  type="button"
+                <Button
+                  variant="outline"
+                  size="sm"
                   onClick={handleOpenInNewTab}
-                  className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors"
+                  aria-label="Yeni Sekmede Aç"
+                  icon={<ExternalLink className="h-4 w-4" />}
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Yeni Sekmede Aç</span>
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  size="sm"
                   onClick={handleDownload}
-                  className="h-8 inline-flex items-center gap-1.5 px-3 rounded-lg text-xs sm:text-sm font-semibold text-white bg-brand-600 hover:bg-brand-700 transition-colors shadow-sm"
+                  aria-label="İndir"
+                  icon={<Download className="h-4 w-4" />}
                 >
-                  <Download className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">İndir</span>
-                </button>
+                </Button>
               </>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Kapat"
-              className="w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-soft hover:text-ink"
             >
-              <X className="w-4 h-4" />
+              <X className="h-5 w-5" />
             </button>
           </div>
-        </div>
+        </header>
 
-        {/* Body */}
-        <div className="flex-1 bg-slate-100 dark:bg-slate-950 relative overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-auto bg-panel">
           {isLoading ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
-              <div className="w-8 h-8 border-2 border-brand-600 border-t-transparent rounded-full animate-spin" />
-              <p className="text-sm font-medium">PDF belgesi yükleniyor...</p>
-            </div>
+            <LoadingBlock label="PDF belgesi yükleniyor..." />
           ) : errorMsg ? (
-            <div className="absolute inset-0 flex items-center justify-center p-6">
-              <div className="max-w-md w-full bg-white dark:bg-slate-900 rounded-xl p-6 border border-rose-200 dark:border-rose-800 text-center space-y-3 shadow-sm">
-                <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
-                  <AlertCircle className="w-6 h-6" />
-                </div>
-                <h4 className="font-bold text-slate-900 dark:text-white text-base">
-                  PDF Görüntülenemedi
-                </h4>
-                <p className="text-sm text-rose-700 dark:text-rose-300">{errorMsg}</p>
-                <button
-                  type="button"
-                  onClick={handleRetry}
-                  className="h-9 inline-flex items-center gap-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold px-4 rounded-lg text-sm border border-slate-200 dark:border-slate-700 transition-colors"
-                >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Tekrar Dene</span>
-                </button>
-              </div>
+            <div className="mx-auto max-w-lg space-y-4 p-6 pt-16 text-center">
+              <Notice tone="bad" title="PDF Görüntülenemedi" className="text-left">
+                <p>{errorMsg}</p>
+              </Notice>
+              <Button
+                variant="outline"
+                onClick={handleRetry}
+                icon={<RefreshCw className="h-5 w-5" />}
+              >
+                Tekrar Dene
+              </Button>
             </div>
           ) : blobUrl ? (
-            <iframe
-              src={blobUrl}
-              title={request.title}
-              className="w-full h-full border-0"
-            />
+            <iframe src={blobUrl} title={request.title} className="h-full w-full border-0" />
           ) : null}
         </div>
       </div>

@@ -3,49 +3,164 @@
 @tailwind utilities;
 
 @layer base {
+  /* Açık tema: karlı zirve */
+  :root {
+    color-scheme: light;
+    --ground: 255 255 255;
+    --panel: 241 245 252;
+    --raised: 255 255 255;
+    --line: 212 221 237;
+    --control: 113 126 157;
+    --ink: 16 27 66;
+    --muted: 74 86 119;
+    --primary: 31 54 133;
+    --primary-hover: 44 73 168;
+    --on-primary: 255 255 255;
+    --soft: 223 232 249;
+    --shell: 31 54 133;
+    --overlay: 8 14 40;
+    --snow: 255 255 255;
+    --brand: 227 6 19;
+    --ok: 14 98 74;
+    --ok-soft: 217 241 232;
+    --bad: 171 8 22;
+    --bad-soft: 253 230 231;
+    --wait: 128 78 0;
+    --wait-soft: 253 239 207;
+  }
+
+  /* Koyu tema: aynı dağ, gece */
+  .dark {
+    color-scheme: dark;
+    --ground: 10 16 38;
+    --panel: 17 26 56;
+    --raised: 25 37 75;
+    --line: 45 60 106;
+    --control: 107 124 172;
+    --ink: 236 241 252;
+    --muted: 170 184 217;
+    --primary: 170 194 255;
+    --primary-hover: 201 216 255;
+    --on-primary: 13 24 64;
+    --soft: 36 52 104;
+    --shell: 22 39 100;
+    --overlay: 8 14 40;
+    --snow: 255 255 255;
+    --brand: 227 6 19;
+    --ok: 128 219 184;
+    --ok-soft: 16 57 49;
+    --bad: 255 163 168;
+    --bad-soft: 78 22 34;
+    --wait: 246 203 120;
+    --wait-soft: 66 50 18;
+  }
+
   html {
-    font-size: clamp(16px, min(1vw, 1.72vh), 34px);
+    font-size: clamp(16px, 0.45vw + 9.5px, 22px);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
-  html,
-  body,
-  #root {
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-  }
-
   body {
-    @apply bg-slate-50 text-slate-800 font-sans text-base leading-normal transition-colors duration-150 dark:bg-slate-950 dark:text-slate-100;
+    @apply min-h-screen bg-ground font-sans text-base leading-normal text-ink;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display font-bold tracking-tight;
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    @apply outline outline-2 outline-offset-2 outline-primary;
+  }
+
+  ::selection {
+    @apply bg-primary text-primary-on;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--control) / 0.5) transparent;
   }
 }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+@layer components {
+  /* Erciyes çiziminin arkasındaki kış göğü; soldaki lacivert, üstündeki beyaz yazıyı okunur tutar */
+  .bg-winter {
+    background:
+      linear-gradient(90deg, #1f3685 0%, rgb(31 54 133 / 0.75) 30%, rgb(31 54 133 / 0) 65%),
+      linear-gradient(#1f3685 0%, #3c61b4 45%, #9dbbe8 85%, #d3e2f7 100%);
+  }
+
+  /* Metin kutusu ve açılır listelerin ortak görünümü */
+  .input {
+    @apply h-11 w-full min-w-0 rounded-xl border border-control bg-raised px-3.5 text-base text-ink transition-colors;
+    @apply placeholder:text-muted/80 hover:border-primary disabled:cursor-not-allowed disabled:opacity-55;
+    @apply focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30;
+  }
+
+  select.input {
+    @apply cursor-pointer appearance-none truncate bg-no-repeat pr-10;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23717e9d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E");
+    background-position: right 0.8rem center;
+    background-size: 1.15rem;
+  }
+
+  /* Uzun listelerin altında duran karar çubuğu (üstteki sticky ile sabitlenir) */
+  .action-bar {
+    @apply bottom-20 z-20 flex flex-wrap items-center justify-between rounded-3xl bg-shell text-white shadow-xl shadow-shell/30 lg:bottom-6;
+    @apply dark:bg-raised dark:shadow-black/60 dark:ring-1 dark:ring-control;
+  }
+
+  /* Tablolar: kutu yerine kalın üst çizgi ve ince satır araları */
+  .data-table {
+    @apply w-full border-t-2 border-ink text-left;
+  }
+
+  .data-table th {
+    @apply whitespace-nowrap border-b border-line px-3 py-3 text-sm font-medium text-muted first:pl-0 last:pr-0;
+  }
+
+  .data-table td {
+    @apply border-b border-line px-3 py-4 align-middle first:pl-0 last:pr-0;
+  }
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+/* Telefonda tablo satırları alt alta okunur; başlık her hücrenin data-label değerinden gelir */
+@media (max-width: 640px) {
+  .data-table thead {
+    @apply sr-only;
+  }
+
+  .data-table,
+  .data-table tbody {
+    @apply block;
+  }
+
+  .data-table tr {
+    @apply block border-b border-line py-3;
+  }
+
+  .data-table td {
+    @apply flex items-baseline justify-between gap-4 border-0 px-0 py-1.5 text-right;
+  }
+
+  .data-table td[data-label]::before {
+    content: attr(data-label);
+    @apply flex-shrink-0 text-left text-sm font-normal text-muted;
+  }
+
+  .data-table td.cell-title {
+    @apply justify-start text-left text-lg;
+  }
 }
 
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: #334155;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+  }
 }

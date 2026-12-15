@@ -6,8 +6,7 @@ import {
   Trash2, 
   AlertTriangle, 
   ArrowLeft, 
-  ArrowRight, 
-  Search
+  ArrowRight
 } from 'lucide-react';
 import type { 
   CourseType, 
@@ -17,6 +16,9 @@ import type {
   TransferType 
 } from '../../types';
 import { getTransferTypeLabel, isPassingGrade } from '../../types';
+import { Button } from '../ui/Button';
+import { Field, SearchInput } from '../ui/Field';
+import { Code } from '../ui/Tag';
 
 interface Step2Props {
   parsedCourses: TranscriptCourses[];
@@ -131,39 +133,30 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
   );
   const isValid = selectedCount > 0 && missingTargets.length === 0 && missingFiles.length === 0;
 
+  const scope = [
+    getTransferTypeLabel(transferType),
+    transferType === 'PREVIOUS_EDUCATION' && isGraduated ? 'ortak zorunlu dersler' : null,
+    transferType === 'VERTICAL_TRANSFER' || (transferType === 'PREVIOUS_EDUCATION' && isAssociated)
+      ? 'ilk 4 yarıyıl'
+      : null,
+    !isFetchingCourses ? `${erciyesCourses.length} hedef ders` : null,
+  ].filter(Boolean);
+
   return (
-    <div className="space-y-4 w-full">
-      {/* Header Toolbar */}
-      <div className="bg-white dark:bg-slate-900 rounded-xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white mr-1">
-            Ders Eşleştirme
-          </h2>
-          <span className="bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-300 text-xs sm:text-sm px-2.5 py-0.5 rounded-full font-semibold border border-brand-200 dark:border-brand-800 tabular-nums">
-            {selectedCount} / {parsedCourses.length} Seçili
-          </span>
-          <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs sm:text-sm px-2.5 py-0.5 rounded-full font-medium border border-slate-200 dark:border-slate-700">
-            {getTransferTypeLabel(transferType)}
-          </span>
-          {transferType === 'PREVIOUS_EDUCATION' && isGraduated && (
-            <span className="bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 text-xs sm:text-sm px-2.5 py-0.5 rounded-full font-medium border border-purple-200 dark:border-purple-800">
-              Ortak Zorunlu
-            </span>
-          )}
-          {(transferType === 'VERTICAL_TRANSFER' || (transferType === 'PREVIOUS_EDUCATION' && isAssociated)) && (
-            <span className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-xs sm:text-sm px-2.5 py-0.5 rounded-full font-medium border border-indigo-200 dark:border-indigo-800">
-              İlk 4 Yarıyıl
-            </span>
-          )}
-          {!isFetchingCourses && (
-            <span className="bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm px-2.5 py-0.5 rounded-full font-medium border border-emerald-200 dark:border-emerald-800 tabular-nums">
-              {erciyesCourses.length} Hedef Ders
-            </span>
-          )}
+    <div className="w-full space-y-6">
+      {/* Özet ve toplu seçim */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <p className="font-display text-2xl font-bold tabular-nums">
+            {selectedCount} / {parsedCourses.length} ders seçili
+          </p>
+          <p className="mt-1 text-muted tabular-nums">{scope.join(', ')}</p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
             onClick={() => {
               const nextMap = new Map<string, SelectedCourseRequestDto>();
               parsedCourses.forEach((c) => {
@@ -179,40 +172,36 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
               });
               setSelectedCoursesMap(nextMap);
             }}
-            className="h-9 text-sm bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3.5 rounded-lg font-semibold transition-colors border border-slate-200 dark:border-slate-700"
           >
             Tümünü Seç
-          </button>
-          <button
+          </Button>
+          <Button
+            variant="quiet"
+            size="sm"
             onClick={() => {
               setSelectedCoursesMap(new Map());
               setCourseFiles({});
             }}
-            className="h-9 text-sm text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 px-3.5 rounded-lg font-semibold transition-colors border border-rose-200 dark:border-rose-800"
           >
             Temizle
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* Search & Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center gap-3">
-        <div className="relative flex-1 w-full">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Ders kodu veya adı ile ara..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full h-10 pl-10 pr-4 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
-          />
-        </div>
-
+      {/* Arama ve yarıyıl */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <SearchInput
+          value={searchTerm}
+          onChange={setSearchTerm}
+          placeholder="Ders kodu veya adı ile ara..."
+          className="flex-1"
+        />
         {availableSemesters.length > 0 && (
           <select
             value={selectedSemesterFilter}
             onChange={(e) => setSelectedSemesterFilter(e.target.value)}
-            className="h-10 px-3.5 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 font-medium w-full sm:w-auto"
+            aria-label="Yarıyıla göre süz"
+            className="input sm:w-56"
           >
             <option value="ALL">Tüm Yarıyıllar</option>
             {availableSemesters.map((sem) => (
@@ -224,8 +213,8 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
         )}
       </div>
 
-      {/* Courses List */}
-      <div className="space-y-3">
+      {/* Dersler */}
+      <ul className="space-y-2">
         {filteredCourses.map((course) => {
           const isSelected = selectedCoursesMap.has(course.courseCode);
           const currentConfig = selectedCoursesMap.get(course.courseCode);
@@ -239,107 +228,86 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
             targetCourseObj &&
             course.ects < targetCourseObj.ects &&
             effectiveCourseType !== 'COMMON_MANDATORY';
+          const isFailing = Boolean(course.grade && !isPassingGrade(course.grade));
 
           return (
-            <div
+            <li
               key={course.courseCode}
-              className={`rounded-xl border transition-all ${
-                isSelected
-                  ? 'bg-white dark:bg-slate-900 border-brand-500 dark:border-brand-400 shadow-sm ring-1 ring-brand-500/20'
-                  : 'bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+              className={`rounded-panel transition-colors ${
+                isSelected ? 'bg-soft' : 'bg-panel hover:bg-soft/70'
               }`}
             >
-              <div className="p-4 space-y-3.5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  {/* Course Checkbox & Info */}
-                  <div className="flex items-start gap-3">
-                    <button
-                      type="button"
-                      onClick={() => toggleSelectCourse(course)}
-                      className={`w-6 h-6 rounded-md flex items-center justify-center mt-0.5 transition-colors border-2 flex-shrink-0 ${
-                        isSelected
-                          ? 'bg-brand-600 border-brand-600 text-white'
-                          : 'border-slate-300 dark:border-slate-600 hover:border-slate-400 bg-white dark:bg-slate-800'
-                      }`}
-                    >
-                      {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                    </button>
+              <button
+                type="button"
+                role="checkbox"
+                aria-checked={isSelected}
+                onClick={() => toggleSelectCourse(course)}
+                className="flex w-full items-center gap-4 rounded-panel px-4 py-4 text-left sm:px-5"
+              >
+                <span
+                  className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${
+                    isSelected
+                      ? 'border-primary bg-primary text-primary-on'
+                      : 'border-control bg-raised'
+                  }`}
+                >
+                  {isSelected && <Check className="h-4 w-4" strokeWidth={3} />}
+                </span>
 
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-sm font-bold text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5 rounded-md border border-slate-200 dark:border-slate-700">
-                          {course.courseCode}
-                        </span>
-                        <h3 className="font-semibold text-slate-900 dark:text-white text-base">
-                          {course.courseName}
-                        </h3>
-                        {course.grade && (
-                          <span
-                            className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-md border ${
-                              isPassingGrade(course.grade)
-                                ? 'bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
-                                : 'bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800'
-                            }`}
-                          >
-                            Not: {course.grade} {!isPassingGrade(course.grade) && '(Başarısız)'}
-                          </span>
-                        )}
-                      </div>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-display text-lg font-semibold leading-snug">
+                    {course.courseName}
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap gap-x-4 text-muted tabular-nums">
+                    <Code>{course.courseCode}</Code>
+                    <span>{course.ects} AKTS</span>
+                    {course.semester && <span>{course.semester}</span>}
+                    {course.courseLanguage && (
+                      <span>{course.courseLanguage === 'ENGLISH' ? 'İngilizce' : 'Türkçe'}</span>
+                    )}
+                  </span>
+                </span>
 
-                      <div className="flex items-center gap-2.5 text-sm text-slate-500 dark:text-slate-400 flex-wrap tabular-nums">
-                        <span>AKTS: <strong className="text-slate-800 dark:text-slate-200">{course.ects}</strong></span>
-                        {course.semester && <span>• {course.semester}</span>}
-                        {course.courseLanguage && (
-                          <span>• {course.courseLanguage === 'ENGLISH' ? 'İngilizce' : 'Türkçe'}</span>
-                        )}
-                      </div>
+                {course.grade && (
+                  <span
+                    className={`flex-shrink-0 text-right font-display text-2xl font-bold leading-none ${
+                      isFailing ? 'text-bad' : 'text-ok'
+                    }`}
+                  >
+                    {course.grade}
+                    {isFailing && (
+                      <span className="mt-1 block font-sans text-sm font-medium">Başarısız</span>
+                    )}
+                  </span>
+                )}
+              </button>
 
-                      {course.grade && !isPassingGrade(course.grade) && isSelected && (
-                        <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 flex items-center gap-1.5 pt-0.5">
-                          <AlertTriangle className="w-4 h-4 flex-shrink-0" />
-                          <span>Başarısız not ({course.grade}) — muafiyet talep edilemez</span>
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {!isSelected && (
-                    <button
-                      onClick={() => toggleSelectCourse(course)}
-                      className="h-9 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 hover:bg-brand-50 dark:hover:bg-slate-800 px-4 rounded-lg border border-slate-300 dark:border-slate-700 transition-colors self-start sm:self-center flex-shrink-0"
-                    >
-                      Seç
-                    </button>
+              {/* Seçilen dersin eşleştirme ayarları */}
+              {isSelected && currentConfig && (
+                <div className="space-y-4 px-4 pb-5 sm:pl-16 sm:pr-5">
+                  {isFailing && (
+                    <p className="flex items-center gap-2 font-medium text-bad">
+                      <AlertTriangle className="h-5 w-5 flex-shrink-0" />
+                      Başarısız not ({course.grade}): muafiyet talep edilemez
+                    </p>
                   )}
-                </div>
 
-                {/* Expanded Configuration */}
-                {isSelected && currentConfig && (
-                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 bg-slate-50 dark:bg-slate-800/50 p-3.5 rounded-lg border border-slate-200/80 dark:border-slate-700/80">
-                    {/* 1. Target Erciyes Course */}
-                    <div className="md:col-span-5 space-y-1">
-                      <label className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-between">
-                        <span>Hedef Erciyes Dersi *</span>
-                        {targetCourseObj && (
-                          <span className="text-xs text-brand-600 dark:text-brand-400 font-bold tabular-nums">
-                            {targetCourseObj.ects} AKTS
-                          </span>
-                        )}
-                      </label>
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-12">
+                    <Field
+                      label="Hedef Erciyes dersi *"
+                      htmlFor={`target-${course.courseCode}`}
+                      hint={targetCourseObj && `${targetCourseObj.ects} AKTS`}
+                      className="md:col-span-5"
+                    >
                       <select
+                        id={`target-${course.courseCode}`}
                         value={currentConfig.targetCourseCode}
                         disabled={isFetchingCourses}
-                        onChange={(e) =>
-                          updateTargetCourse(course.courseCode, e.target.value)
-                        }
-                        className={`w-full h-10 text-sm font-medium px-3 bg-white dark:bg-slate-900 border text-slate-900 dark:text-white rounded-lg focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 focus:outline-none disabled:opacity-60 ${
-                          !currentConfig.targetCourseCode
-                            ? 'border-amber-400 bg-amber-50/30 dark:bg-amber-950/20'
-                            : 'border-slate-300 dark:border-slate-700'
-                        }`}
+                        onChange={(e) => updateTargetCourse(course.courseCode, e.target.value)}
+                        className={`input ${!currentConfig.targetCourseCode ? 'border-wait' : ''}`}
                       >
                         <option value="">
-                          {isFetchingCourses ? 'Yükleniyor...' : '-- Hedef Ders Seçiniz --'}
+                          {isFetchingCourses ? 'Yükleniyor...' : 'Hedef ders seçiniz'}
                         </option>
                         {erciyesCourses.map((ec) => (
                           <option key={ec.courseCode} value={ec.courseCode}>
@@ -347,43 +315,41 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                           </option>
                         ))}
                       </select>
-
                       {hasEctsWarning && (
-                        <div className="flex items-center gap-1.5 text-xs text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-1.5 rounded-md border border-amber-200 dark:border-amber-800 font-medium">
-                          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
-                          <span>AKTS düşük ({course.ects} &lt; {targetCourseObj.ects})</span>
-                        </div>
+                        <p className="flex items-center gap-2 text-sm font-medium text-wait">
+                          <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                          AKTS düşük ({course.ects} &lt; {targetCourseObj.ects})
+                        </p>
                       )}
-                    </div>
+                    </Field>
 
-                    {/* 2. Course Syllabus PDF */}
-                    <div className="md:col-span-4 space-y-1">
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        İçerik PDF *
-                      </label>
-
+                    <Field
+                      label="Ders içeriği (PDF) *"
+                      htmlFor={`syllabus-${course.courseCode}`}
+                      className="md:col-span-4"
+                    >
                       {currentFile ? (
-                        <div className="h-10 flex items-center justify-between bg-white dark:bg-slate-900 border border-emerald-400 dark:border-emerald-700 rounded-lg px-3">
-                          <div className="flex items-center gap-2 overflow-hidden">
-                            <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                            <span className="text-sm font-medium text-slate-900 dark:text-white truncate" title={currentFile.name}>
-                              {currentFile.name}
-                            </span>
-                          </div>
+                        <div className="flex h-11 items-center gap-2 rounded-xl bg-ok-soft pl-3.5 pr-1 text-ok">
+                          <FileText className="h-5 w-5 flex-shrink-0" />
+                          <span className="min-w-0 flex-1 truncate font-medium" title={currentFile.name}>
+                            {currentFile.name}
+                          </span>
                           <button
                             type="button"
                             onClick={() => handleFileUpload(course.courseCode, null)}
-                            className="text-slate-400 hover:text-rose-600 p-1 rounded transition-colors"
+                            className="flex-shrink-0 rounded-lg p-2 hover:bg-ink/10"
                             title="Dosyayı Kaldır"
+                            aria-label="Dosyayı Kaldır"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
                       ) : (
-                        <label className="h-10 flex items-center justify-center gap-2 bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-500 rounded-lg px-3 cursor-pointer transition-colors text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-brand-600">
-                          <Upload className="w-4 h-4" />
-                          <span>PDF Seç</span>
+                        <div className="relative flex h-11 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-control bg-raised font-medium text-primary transition-colors focus-within:border-primary hover:border-primary">
+                          <Upload className="h-5 w-5" />
+                          PDF Seç
                           <input
+                            id={`syllabus-${course.courseCode}`}
                             type="file"
                             accept="application/pdf"
                             onChange={(e) => {
@@ -391,71 +357,72 @@ export const Step2CourseSelection: React.FC<Step2Props> = ({
                                 handleFileUpload(course.courseCode, e.target.files[0]);
                               }
                             }}
-                            className="hidden"
+                            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
                           />
-                        </label>
+                        </div>
                       )}
-                    </div>
+                    </Field>
 
-                    {/* 3. Course Type (Optional) */}
-                    <div className="md:col-span-3 space-y-1">
-                      <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
-                        Ders Türü <span className="font-normal text-slate-400">(Opsiyonel)</span>
-                      </label>
+                    <Field
+                      label="Ders türü"
+                      hint="isteğe bağlı"
+                      htmlFor={`type-${course.courseCode}`}
+                      className="md:col-span-3"
+                    >
                       <select
+                        id={`type-${course.courseCode}`}
                         value={currentConfig.courseType || ''}
                         onChange={(e) =>
                           updateCourseType(course.courseCode, e.target.value as CourseType | '')
                         }
-                        className="w-full h-10 text-sm font-medium px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white rounded-lg focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500 focus:outline-none"
+                        className="input"
                       >
                         <option value="">Otomatik</option>
                         <option value="MANDATORY">Zorunlu</option>
                         <option value="COMMON_MANDATORY">Ortak Zorunlu (YÖK)</option>
                         <option value="ELECTIVE">Seçmeli</option>
                       </select>
-                    </div>
+                    </Field>
                   </div>
-                )}
-              </div>
-            </div>
+                </div>
+              )}
+            </li>
           );
         })}
-      </div>
+      </ul>
 
-      {/* Bottom Sticky Action Footer */}
-      <div className="sticky bottom-4 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-xl p-4 border border-slate-200 dark:border-slate-800 shadow-lg flex flex-col sm:flex-row items-center justify-between gap-3">
+      {/* Ekranın altında sabit kalan ilerleme çubuğu */}
+      <div className="action-bar sticky gap-3 p-3">
         <button
+          type="button"
           onClick={onBack}
-          className="w-full sm:w-auto h-10 px-4 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+          className="inline-flex h-11 items-center gap-2 rounded-full px-4 font-semibold transition-colors hover:bg-white/10 focus-visible:outline-snow"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Geri</span>
+          <ArrowLeft className="h-5 w-5" />
+          Geri
         </button>
 
-        <div className="text-center text-sm font-semibold">
-          {selectedCount === 0 ? (
-            <span className="text-amber-600 dark:text-amber-400">En az bir ders seçiniz.</span>
-          ) : !isValid ? (
-            <span className="text-rose-600 dark:text-rose-400">
-              {missingTargets.length > 0
-                ? `${missingTargets.length} ders için hedef eşleştirmesi eksik.`
-                : `${missingFiles.length} ders için içerik PDF yüklenmedi.`}
-            </span>
-          ) : (
-            <span className="text-emerald-700 dark:text-emerald-400">
-              ✓ {selectedCount} ders gönderime hazır.
-            </span>
-          )}
-        </div>
+        <p
+          role="status"
+          className="order-first w-full px-4 pt-1 text-center font-medium sm:order-none sm:w-auto sm:pt-0"
+        >
+          {selectedCount === 0
+            ? 'En az bir ders seçiniz.'
+            : !isValid
+            ? missingTargets.length > 0
+              ? `${missingTargets.length} ders için hedef eşleştirmesi eksik.`
+              : `${missingFiles.length} ders için içerik PDF yüklenmedi.`
+            : `${selectedCount} ders gönderime hazır.`}
+        </p>
 
         <button
+          type="button"
           onClick={onNext}
           disabled={!isValid}
-          className="w-full sm:w-auto h-10 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-6 rounded-lg text-sm transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="inline-flex h-11 items-center gap-2 rounded-full bg-snow px-6 font-semibold text-shell transition-opacity hover:opacity-90 focus-visible:outline-white disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/70"
         >
-          <span>Özete Geç</span>
-          <ArrowRight className="w-4 h-4" />
+          Özete Geç
+          <ArrowRight className="h-5 w-5" />
         </button>
       </div>
     </div>

@@ -1,31 +1,62 @@
 import React from 'react';
-import { NavLink, useNavigate, useLocation } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
-  GraduationCap,
-  FileCheck2,
-  Search,
-  ShieldCheck,
-  Shield,
   BookOpen,
-  LogOut,
+  FileText,
+  Inbox,
   LogIn,
-  UserCheck,
-  Sun,
+  LogOut,
   Moon,
+  Search,
+  Settings2,
+  Sun,
 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { getRoleLabel } from '../types';
+import { PeakMark } from './ui/Erciyes';
 
 interface NavbarProps {
   isDarkMode: boolean;
   onToggleDarkMode: () => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({
-  isDarkMode,
-  onToggleDarkMode,
-}) => {
-  const navigate = useNavigate();
+interface NavItem {
+  to: string;
+  /** Alt sayfalarda da seçili görünmesi için eşlenen yol öneki */
+  match: string;
+  label: string;
+  shortLabel: string;
+  icon: LucideIcon;
+}
+
+const STUDENT_ITEMS: NavItem[] = [
+  { to: '/', match: '/', label: 'Başvuru', shortLabel: 'Başvuru', icon: FileText },
+  { to: '/sorgula', match: '/sorgula', label: 'Sorgula', shortLabel: 'Sorgula', icon: Search },
+  { to: '/katalog', match: '/katalog', label: 'Ders Kataloğu', shortLabel: 'Katalog', icon: BookOpen },
+];
+
+const COMMITTEE_ITEM: NavItem = {
+  to: '/komisyon',
+  match: '/komisyon',
+  label: 'Komisyon',
+  shortLabel: 'Komisyon',
+  icon: Inbox,
+};
+
+const ADMIN_ITEM: NavItem = {
+  to: '/admin/kullanicilar',
+  match: '/admin',
+  label: 'Yönetim',
+  shortLabel: 'Yönetim',
+  icon: Settings2,
+};
+
+const ICON_BUTTON =
+  'inline-flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full text-white/80 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-snow';
+
+/** Geniş ekranda sol kenar menüsü, dar ekranda üst şerit + alt sekme çubuğu. */
+export const Navbar: React.FC<NavbarProps> = ({ isDarkMode, onToggleDarkMode }) => {
   const location = useLocation();
   const { user, isAuthenticated, isAdmin, isStaff, isInitializing, logout } = useAuth();
 
@@ -34,232 +65,163 @@ export const Navbar: React.FC<NavbarProps> = ({
     return location.pathname.startsWith(path);
   };
 
-  const navLinkClasses = (active: boolean) =>
-    `flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
-      active
-        ? 'bg-brand-50 dark:bg-brand-950/80 text-brand-700 dark:text-brand-300 ring-1 ring-inset ring-brand-200 dark:ring-brand-800'
-        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-    }`;
+  const staffItems = [...(isStaff ? [COMMITTEE_ITEM] : []), ...(isAdmin ? [ADMIN_ITEM] : [])];
+
+  const themeLabel = isDarkMode ? 'Açık Mod' : 'Karanlık Mod';
+  const ThemeIcon = isDarkMode ? Sun : Moon;
+
+  const renderSideLink = (item: NavItem) => {
+    const active = isCurrent(item.match);
+    return (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        aria-current={active ? 'page' : undefined}
+        className={() =>
+          `flex h-12 items-center gap-3 rounded-full px-5 text-lg font-medium transition-colors focus-visible:outline-snow ${
+            active ? 'bg-snow text-shell' : 'text-white/85 hover:bg-white/10 hover:text-white'
+          }`
+        }
+      >
+        <item.icon className={`h-5 w-5 flex-shrink-0 ${active ? 'text-brand' : ''}`} />
+        {item.label}
+      </NavLink>
+    );
+  };
 
   return (
-    <header className="bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/90 dark:border-slate-800/90 sticky top-0 z-40 transition-colors duration-150">
-      <div className="w-full max-w-[88rem] mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16 gap-4">
-          {/* Logo & System Title */}
+    <>
+      {/* Geniş ekran: kenar menüsü */}
+      <aside className="sticky top-0 hidden h-screen w-[17.5rem] flex-shrink-0 flex-col overflow-y-auto bg-shell px-4 py-6 text-white lg:flex">
+        <Link
+          to="/"
+          className="flex items-center gap-3 rounded-2xl px-1 py-1 focus-visible:outline-snow"
+        >
+          <PeakMark className="h-10 w-10 flex-shrink-0" />
+          <span className="whitespace-nowrap leading-tight">
+            <span className="block font-display text-xl font-bold">İntibak & Muafiyet</span>
+            <span className="block text-[0.85rem] text-white/75">ERÜ Bilgisayar Mühendisliği</span>
+          </span>
+        </Link>
+
+        <nav aria-label="Ana menü" className="mt-10 flex flex-1 flex-col gap-1">
+          {STUDENT_ITEMS.map(renderSideLink)}
+          {staffItems.length > 0 && (
+            <>
+              <p className="px-5 pb-1 pt-7 text-sm text-white/65">Personel</p>
+              {staffItems.map(renderSideLink)}
+            </>
+          )}
+        </nav>
+
+        <div className="mt-6 space-y-1">
           <button
             type="button"
-            onClick={() => navigate('/')}
-            className="flex items-center gap-3 text-left group flex-shrink-0"
+            onClick={onToggleDarkMode}
+            className="flex h-12 w-full items-center gap-3 rounded-full px-5 text-white/85 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-snow"
           >
-            <div className="w-9 h-9 rounded-lg bg-brand-600 group-hover:bg-brand-700 flex items-center justify-center text-white shadow-sm transition-colors">
-              <GraduationCap className="w-5 h-5" />
-            </div>
-            <div className="leading-tight">
-              <div className="font-bold text-slate-900 dark:text-white text-base tracking-tight">
-                İntibak & Muafiyet
-              </div>
-              <div className="text-xs text-slate-500 dark:text-slate-400 font-medium hidden sm:block">
-                ERÜ Bilgisayar Mühendisliği
-              </div>
-            </div>
+            <ThemeIcon className="h-5 w-5" />
+            {themeLabel}
           </button>
 
-          {/* Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-1.5">
-            <NavLink to="/" className={() => navLinkClasses(isCurrent('/'))}>
-              <FileCheck2 className="w-4 h-4" />
-              <span>Başvuru</span>
-            </NavLink>
-
-            <NavLink to="/sorgula" className={() => navLinkClasses(isCurrent('/sorgula'))}>
-              <Search className="w-4 h-4" />
-              <span>Sorgula</span>
-            </NavLink>
-
-            <NavLink to="/katalog" className={() => navLinkClasses(isCurrent('/katalog'))}>
-              <BookOpen className="w-4 h-4" />
-              <span>Ders Kataloğu</span>
-            </NavLink>
-
-            {isStaff && (
-              <NavLink
-                to="/komisyon"
-                className={() =>
-                  `flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                    isCurrent('/komisyon')
-                      ? 'bg-brand-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`
-                }
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Komisyon</span>
-              </NavLink>
-            )}
-
-            {isAdmin && (
-              <NavLink
-                to="/admin/kullanicilar"
-                className={() =>
-                  `flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                    isCurrent('/admin')
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`
-                }
-              >
-                <Shield className="w-4 h-4" />
-                <span>Yönetim</span>
-              </NavLink>
-            )}
-          </nav>
-
-          {/* Right actions */}
-          <div className="flex items-center gap-2.5 flex-shrink-0">
-            <button
-              type="button"
-              onClick={onToggleDarkMode}
-              title={isDarkMode ? 'Açık Mod' : 'Karanlık Mod'}
-              aria-label={isDarkMode ? 'Açık Mod' : 'Karanlık Mod'}
-              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors"
-            >
-              {isDarkMode ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4 text-slate-600" />
-              )}
-            </button>
-
-            {isInitializing ? (
-              <div className="w-24 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 animate-pulse" />
-            ) : isAuthenticated && user ? (
-              <div className="flex items-center gap-2 pl-2.5 border-l border-slate-200 dark:border-slate-800">
-                <div
-                  className={`inline-flex items-center gap-2 text-xs sm:text-sm px-3 py-1.5 rounded-lg font-semibold border ${
-                    user.role === 'ADMIN'
-                      ? 'text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-800'
-                      : 'text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800'
-                  }`}
-                >
-                  {user.role === 'ADMIN' ? (
-                    <Shield className="w-4 h-4 text-indigo-600 dark:text-indigo-400 flex-shrink-0" />
-                  ) : (
-                    <UserCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
-                  )}
-                  <span className="hidden sm:inline max-w-[11rem] truncate">
-                    {user.fullName || user.username}
-                  </span>
-                  <span
-                    className={`text-[11px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded ${
-                      user.role === 'ADMIN'
-                        ? 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-800 dark:text-indigo-200'
-                        : 'bg-emerald-100 dark:bg-emerald-900/70 text-emerald-800 dark:text-emerald-200'
-                    }`}
-                  >
-                    {getRoleLabel(user.role)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={logout}
-                  title="Çıkış Yap"
-                  aria-label="Çıkış Yap"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                >
-                  <LogOut className="w-4 h-4" />
-                </button>
+          {isInitializing ? (
+            <div className="h-12 animate-pulse rounded-full bg-white/10" />
+          ) : isAuthenticated && user ? (
+            <div className="flex items-center justify-between gap-2 border-t border-white/15 pl-5 pt-4">
+              <div className="min-w-0 leading-tight">
+                <p className="truncate font-semibold" title={user.fullName || user.username}>
+                  {user.fullName || user.username}
+                </p>
+                <p className="text-sm text-white/75">{getRoleLabel(user.role)}</p>
               </div>
-            ) : (
-              <NavLink
-                to="/giris"
-                className={() =>
-                  `text-sm font-semibold px-3.5 py-2 rounded-lg transition-colors border flex items-center gap-2 ${
-                    isCurrent('/giris')
-                      ? 'bg-brand-600 text-white border-brand-600 shadow-sm'
-                      : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
-                  }`
-                }
+              <button
+                type="button"
+                onClick={logout}
+                title="Çıkış Yap"
+                aria-label="Çıkış Yap"
+                className={ICON_BUTTON}
               >
-                <LogIn className="w-4 h-4" />
-                <span className="hidden sm:inline">Personel Girişi</span>
-              </NavLink>
-            )}
-          </div>
+                <LogOut className="h-5 w-5" />
+              </button>
+            </div>
+          ) : (
+            renderSideLink({
+              to: '/giris',
+              match: '/giris',
+              label: 'Personel Girişi',
+              shortLabel: 'Giriş',
+              icon: LogIn,
+            })
+          )}
         </div>
+      </aside>
 
-        {/* Mobile Navigation bar */}
-        <div className="lg:hidden flex items-center justify-around py-2 border-t border-slate-100 dark:border-slate-800 gap-1 overflow-x-auto">
-          <NavLink
-            to="/"
-            className={() =>
-              `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg whitespace-nowrap ${
-                isCurrent('/')
-                  ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`
-            }
+      {/* Dar ekran: üst şerit */}
+      <header className="sticky top-0 z-40 flex h-16 items-center justify-between gap-3 bg-shell px-4 text-white lg:hidden">
+        <Link to="/" className="flex min-w-0 items-center gap-2.5 focus-visible:outline-snow">
+          <PeakMark className="h-9 w-9 flex-shrink-0" />
+          <span className="truncate font-display text-lg font-bold">İntibak & Muafiyet</span>
+        </Link>
+        <div className="flex flex-shrink-0 items-center">
+          <button
+            type="button"
+            onClick={onToggleDarkMode}
+            title={themeLabel}
+            aria-label={themeLabel}
+            className={ICON_BUTTON}
           >
-            <FileCheck2 className="w-4 h-4" />
-            <span>Başvuru</span>
-          </NavLink>
-          <NavLink
-            to="/sorgula"
-            className={() =>
-              `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg whitespace-nowrap ${
-                isCurrent('/sorgula')
-                  ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`
-            }
-          >
-            <Search className="w-4 h-4" />
-            <span>Sorgula</span>
-          </NavLink>
-          <NavLink
-            to="/katalog"
-            className={() =>
-              `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg whitespace-nowrap ${
-                isCurrent('/katalog')
-                  ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`
-            }
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Katalog</span>
-          </NavLink>
-          {isStaff && (
-            <NavLink
-              to="/komisyon"
-              className={() =>
-                `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg whitespace-nowrap ${
-                  isCurrent('/komisyon')
-                    ? 'text-brand-600 dark:text-brand-400 bg-brand-50 dark:bg-brand-950/50'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`
-              }
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Komisyon</span>
-            </NavLink>
-          )}
-          {isAdmin && (
-            <NavLink
-              to="/admin/kullanicilar"
-              className={() =>
-                `flex items-center gap-1.5 text-xs font-semibold py-1.5 px-2.5 rounded-lg whitespace-nowrap ${
-                  isCurrent('/admin')
-                    ? 'text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`
-              }
-            >
-              <Shield className="w-4 h-4" />
-              <span>Yönetim</span>
-            </NavLink>
-          )}
+            <ThemeIcon className="h-5 w-5" />
+          </button>
+          {!isInitializing &&
+            (isAuthenticated && user ? (
+              <button
+                type="button"
+                onClick={logout}
+                title={`Çıkış Yap (${user.fullName || user.username})`}
+                aria-label="Çıkış Yap"
+                className={ICON_BUTTON}
+              >
+                <LogOut className="h-5 w-5" />
+              </button>
+            ) : (
+              <Link
+                to="/giris"
+                title="Personel Girişi"
+                aria-label="Personel Girişi"
+                className={ICON_BUTTON}
+              >
+                <LogIn className="h-5 w-5" />
+              </Link>
+            ))}
         </div>
-      </div>
-    </header>
+      </header>
+
+      {/* Dar ekran: alt sekmeler */}
+      <nav
+        aria-label="Ana menü"
+        className="fixed inset-x-0 bottom-0 z-40 flex bg-shell px-1 pb-[env(safe-area-inset-bottom)] text-white lg:hidden"
+      >
+        {[...STUDENT_ITEMS, ...staffItems].map((item) => {
+          const active = isCurrent(item.match);
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              aria-current={active ? 'page' : undefined}
+              className={() =>
+                `flex h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium focus-visible:outline-snow ${
+                  active ? 'text-snow' : 'text-white/80'
+                }`
+              }
+            >
+              <span className={`rounded-full px-4 py-1 ${active ? 'bg-snow text-brand' : ''}`}>
+                <item.icon className="h-5 w-5" />
+              </span>
+              <span className="max-w-full truncate">{item.shortLabel}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
+    </>
   );
 };
